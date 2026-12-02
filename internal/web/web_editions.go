@@ -67,7 +67,8 @@ func (s *Server) editionsSave(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		es = append(es, workspace.Edition{ID: f("id"), Title: f("title"), Description: f("desc"),
-			Rules: on("rules"), Own: on("own"), Critical: on("critical"), White: on("white"), Black: on("black")})
+			Rules: on("rules"), Own: on("own"), Critical: on("critical"), White: on("white"), Black: on("black"),
+			NoPolicy: on("rules") && !on("policy")})
 	}
 	if len(es) == 0 {
 		s.fail(w, r, fmt.Errorf("at least one edition is needed (or return the default set)"))

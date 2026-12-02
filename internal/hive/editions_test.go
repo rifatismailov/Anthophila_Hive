@@ -1,7 +1,9 @@
 package hive
 
 import (
+	"archive/zip"
 	"encoding/json"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -23,9 +25,10 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 	d := t.TempDir()
 	srcRepo, _ := gitx.Init(filepath.Join(d, "rules-src"))
 	put(t, srcRepo.Dir, map[string]string{
-		"docscan-index.yar": "include \"file-index.yar\"\n",
-		"file-index.yar":    "include \"general/a.yar\"\n",
-		"general/a.yar":     "rule Vendor_A { strings: $a = \"vendor-a\" condition: $a }\n",
+		"docscan-index.yar":  "include \"docscan-policy.yar\"\ninclude \"file-index.yar\"\n",
+		"docscan-policy.yar": "rule DS_Policy { condition: false }\n",
+		"file-index.yar":     "include \"general/a.yar\"\n",
+		"general/a.yar":      "rule Vendor_A { strings: $a = \"vendor-a\" condition: $a }\n",
 	})
 	srcRepo.CommitAll("rules", "")
 	crit := filepath.Join(d, "docscan-critical")
@@ -89,8 +92,24 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 				t.Fatalf("full: %+v", e)
 			}
 		case "vendor":
-			if e.CritFiles != 0 || e.OwnFiles != 0 || e.Result != "PASS" {
+			if e.CritFiles != 0 || e.OwnFiles != 0 || e.Result != "PASS" || e.Variant != "rules-policy" {
 				t.Fatalf("vendor: %+v", e)
+			}
+			// лише вендорні: без policy, точка входу підключає тільки file-index.yar
+			z, err := zip.OpenReader(filepath.Join(e.Dir, "DocScan-rules.zip"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			names := map[string]string{}
+			for _, f := range z.File {
+				rc, _ := f.Open()
+				b, _ := io.ReadAll(rc)
+				rc.Close()
+				names[f.Name] = string(b)
+			}
+			z.Close()
+			if _, ok := names["docscan-policy.yar"]; ok || strings.Contains(names["docscan-index.yar"], "policy.yar\"") || !strings.Contains(names["docscan-index.yar"], `include "file-index.yar"`) {
+				t.Fatalf("vendor edition: policy in the package or wrong entry point:\n%s", names["docscan-index.yar"])
 			}
 		case "lists":
 			if e.Dir != "" {
@@ -98,7 +117,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 			}
 		}
 	}
-	if len(dirs) != 3 { // rules+own+critical (основний), rules+own, rules
+	if len(dirs) != 3 { // rules+own+critical (основний), rules+own, rules-policy
 		t.Fatalf("packages built: %d", len(dirs))
 	}
 	// публічна ціль, приватний простір: без підтвердження — ні (і через звичайний Publish теж)

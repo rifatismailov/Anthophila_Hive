@@ -50,6 +50,9 @@ type Target struct {
 	// звідки читають ПК (для перевірки після публікації); "" — перевіряється саме записане
 	PCsURL   string `yaml:"pcs_url,omitempty"`
 	PCsToken string `yaml:"pcs_token,omitempty"` // посилання на токен ЛИШЕ НА ЧИТАННЯ, з яким читають ПК
+	// ListsPublic — хто й коли дозволив публікувати списки організації (білий список з адресами шар, власні записи
+	// чорного) у цю ПУБЛІЧНУ ціль; без цього Hive списки туди не публікує (ні вручну, ні щоденно)
+	ListsPublic string `yaml:"lists_public,omitempty"`
 	// ПК підтримують rules.mirror.token (DocScan з цією зміною вже стоїть на ПК цілі) — без цього приватний
 	// набір у закриту гілку не публікується (PLAN.md 9.2.5)
 	PCsTokenSupported bool `yaml:"pcs_token_supported,omitempty"`
@@ -78,6 +81,10 @@ type Config struct {
 	FourEyes bool `yaml:"four_eyes,omitempty"`
 	// Editions — редакції пакета (editions.go); порожньо — DefaultEditions.
 	Editions []Edition `yaml:"editions,omitempty"`
+	// CriticalSource — критичні правила з приватного git-репозиторію (docscan-critical) за токеном; nil — ручний імпорт.
+	CriticalSource *CriticalSource `yaml:"critical_source,omitempty"`
+	// Feeds — щоденний чорний список зі стрічок відомого ШПЗ (feeds.go); nil — вимкнено.
+	Feeds *Feeds `yaml:"feeds,omitempty"`
 }
 
 // Lab — лабораторія простору: які набори Hive обов'язкові перед публікацією і пороги.
@@ -86,6 +93,9 @@ type Lab struct {
 	Mode         string   `yaml:"mode,omitempty"`          // fast | full (перед релізом)
 	SlowerYellow int      `yaml:"slower_yellow,omitempty"` // % сповільнення — жовте (30)
 	SlowerRed    int      `yaml:"slower_red,omitempty"`    // % сповільнення — червоне (100)
+	// Verdicts — чекаут docscan-project (test-range/, ci/): гейт G8 «вердикти DocScan» (75 зразків полігону проти
+	// ci/expected-verdicts.tsv); порожньо — HIVE_DOCSCAN_PROJECT або без гейту.
+	Verdicts string `yaml:"verdicts,omitempty"`
 }
 
 // Source — sources/<id>.yaml. MVP-a: лише kind=git, role=rules-tree (готове дерево правил як yara-docscan-rules).
@@ -170,6 +180,11 @@ func Open(dir string) (*WS, error) {
 	w := &WS{Dir: dir, Repo: &gitx.Repo{Dir: dir}}
 	if err := readYAML(filepath.Join(dir, "hive.yaml"), &w.Cfg); err != nil {
 		return nil, err
+	}
+	if len(w.Cfg.Editions) > 0 { // id редакції — ім'я теки на цілі: без "../" навіть у правленому вручну hive.yaml
+		if err := CheckEditions(w.Cfg.Editions); err != nil {
+			return nil, fmt.Errorf("hive.yaml: %w", err)
+		}
 	}
 	return w, nil
 }
@@ -316,6 +331,9 @@ func ownDir(kind string) string {
 	if kind == "critical" {
 		return "critical"
 	}
+	if kind == "policy" {
+		return "base" // docscan-policy.yar — policy модуля docscan
+	}
 	return filepath.Join("rules", "org")
 }
 
@@ -411,4 +429,17 @@ func (w *WS) Vendor() (*vendor.Config, []vendor.Selection, error) {
 // SaveVendorConfig — vendor/config.yaml.
 func (w *WS) SaveVendorConfig(c *vendor.Config) error {
 	return writeYAML(filepath.Join(w.Dir, "vendor", "config.yaml"), c)
+}
+
+// SaveDecisions — записати всі рішення (decisions.yaml).
+func (w *WS) SaveDecisions(d []Decision) error {
+	return writeYAML(filepath.Join(w.Dir, "decisions.yaml"), d)
+}
+
+// CriticalSource — репозиторій критичних правил: critical/*.yar, tests/match/, tests/no-match/.
+type CriticalSource struct {
+	URL    string `yaml:"url"`
+	Ref    string `yaml:"ref,omitempty"`
+	Token  string `yaml:"token,omitempty"` // посилання на секрет (hive:… / env:…)
+	Commit string `yaml:"-"`               // останній забраний коміт (у звіті збирання)
 }

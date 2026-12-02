@@ -264,3 +264,46 @@ main.login .ver { text-align: center; margin: 4px 0 20px; }
 
 button:disabled, button[disabled] { opacity: .35; cursor: not-allowed; border-color: var(--line, #333); color: inherit; }
 table.steps td:first-child { width: 2em; font-size: 1.2em; text-align: center; }
+code.copy { user-select: all; word-break: break-all; }
+
+/* ---------------------------------------------------------------- довгі таблиці, комірки, форми в таблицях */
+.scroll { max-height: 60vh; overflow: auto; border: 1px solid var(--line); margin: 8px 0 12px; background: rgba(0, 0, 0, .12); }
+.scroll.short { max-height: 40vh; }
+.scroll.tall { max-height: 72vh; }
+.scroll table { margin: 0; }
+.scroll th { position: sticky; top: 0; z-index: 1; background: var(--panel2); }
+td { overflow-wrap: break-word; }
+td code, td small { overflow-wrap: anywhere; }
+td.nw, th.nw { white-space: nowrap; overflow-wrap: normal; }
+td.act { width: 1%; white-space: nowrap; text-align: right; }
+td.act form, td form.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+td input[type=password], td input[type=text]:not([size]) { width: 150px; }
+.card { overflow-x: auto; }
+.grid { align-items: start; }
+/* підпис з галочкою — в один рядок (а не галочка окремо по центру) */
+label:has(> input[type=checkbox]) { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; text-align: left; }
+label:has(> input[type=checkbox]) > input[type=checkbox] { flex: none; margin: 0; }
+/* списки */
+.listnav { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 6px 0 12px; }
+.listnav form { display: flex; gap: 6px; margin-left: auto; }
+.listnav input[type=search] { width: 280px; }
+table.lists td { padding: 5px 10px; }
+table.lists .kind { color: var(--muted); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; margin-right: 6px; }
+table.lists tr.warnrow td { padding-top: 0; font-size: 11px; color: var(--amber); border-bottom: 1px solid var(--line); }
+/* дизайн: редакції, дублікати */
+td.desc { min-width: 340px; }
+td.desc input { width: 100%; }
+table.dupes tr.grp td { background: var(--panel2); color: var(--amber); font-size: 11px; letter-spacing: .1em; padding: 6px 10px; }
+table.dupes td { padding: 5px 10px; }
+table.dupes td.act small { white-space: normal; display: inline-block; max-width: 360px; text-align: left; }
+td.loc { min-width: 300px; }
+td.act input:not([type=hidden]) { padding: 4px 8px; height: auto; }
+/* Списки: сторінка висотою з екран, прокрутка лише в таблиці */
+.listpage { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: 460px; }
+.listpage h1 { margin-bottom: 6px; }
+.listnav a.tab { padding: 6px 14px; border: 1px solid var(--line); color: var(--fg2); text-decoration: none; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.listnav a.tab.on { background: var(--orange); border-color: var(--orange); color: #120800; font-weight: 700; }
+.listpage .card.fill { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; margin-bottom: 0; }
+.listpage .card.fill > .scroll { flex: 1; min-height: 120px; max-height: none; }
+.listpage .card.fill > details.add[open] form { max-height: 40vh; overflow: auto; }
+.listpage .card.fill > .hint { margin: 6px 0 0; }

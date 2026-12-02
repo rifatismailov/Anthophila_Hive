@@ -1,15 +1,22 @@
 {{define "vendor"}}{{template "head" .}}
 {{$p := .}}{{with .Data}}
-<h1>Вендорні правила (генератор)</h1>
+<h1>Правила джерел</h1>
+{{with .Tree}}{{if $.Data.Cfg}}<section class="card gate-yellow"><h2>Прибрати {{.ID}}</h2>
+<p><code>{{.ID}}</code> ({{.URL}}) дублює вендорні правила: їх Hive генерує сам з джерел нижче. З <code>{{.ID}}</code> потрібна лише
+<code>docscan-policy.yar</code> (policy модуля docscan); точку входу <code>docscan-index.yar</code> Hive генерує, старих <code>docscan.yar</code> і
+<code>maldoc/vba_plaintext.yar</code> у пакетах більше немає. Кнопка переносить policy в простір (тека <code>base/</code>, з історією в git) і прибирає
+джерело. Рішення по правилах лишаються.</p>
+{{if $p.Can.admin}}<form method="post" action="/vendor/base">{{template "hidden" $p}}<button class="primary">Перенести базу й прибрати {{.ID}}</button></form>{{end}}
+</section>{{end}}{{end}}
 {{if .Cfg}}
-<p class="hint">Порт <code>build_vendor_rules.py</code>: файли з закріплених комітів джерел (vendor/selection.txt — {{.Files}} файлів),
-кожне правило — взяти / відкинути з причиною (платформа, старість, ліцензія YARA-Forge, DROP), індикаторні — <code>{{.Cfg.InfoTag}}</code>.
-Результат байт у байт як у Python-генератора. Налаштування — vendor/config.yaml у git простору.</p>
-<section class="card"><h2>Джерела</h2>
+<p class="hint">Пакет = policy DocScan + правила з вендорних джерел (закріплені коміти; {{.Files}} файлів у vendor/selection.txt): кожне правило береться або
+відкидається з причиною (платформа, старість, ліцензія, список DROP у vendor/config.yaml). Власні й критичні — окремі сторінки.</p>
+{{with .Base}}<p>Policy DocScan (у просторі, <code>base/</code>): {{range .}}<code>{{.}}</code> {{end}} · точка входу <code>docscan-index.yar</code> — генерується.</p>{{end}}
+<section class="card"><h2>Вендорні джерела</h2>
 <table><tr><th>джерело</th><th>закріплено</th><th>URL</th><th>оновити до</th></tr>
-{{range .Cfg.Sources}}<tr><td>{{.Name}}</td><td><code>{{short .Pin}}</code>{{if .SHA256}} <small>sha256 {{short .SHA256}}</small>{{end}}</td><td><small>{{.URL}}</small></td>
-<td>{{if not .IsRelease}}<form method="post" action="/vendor/update" class="row">{{template "hidden" $p}}<input type="hidden" name="source" value="{{.Name}}">
-<input name="ref" value="HEAD" size="12"><button class="small">що зміниться?</button></form>{{else}}<small>zip-реліз: змінити pin у config.yaml</small>{{end}}</td></tr>{{end}}</table>
+{{range .Cfg.Sources}}<tr><td>{{.Name}}</td><td class="nw"><code>{{pin .Pin}}</code>{{if .SHA256}} <small>sha256 {{short .SHA256}}</small>{{end}}</td><td><small>{{.URL}}</small></td>
+<td class="act">{{if not .IsRelease}}<form method="post" action="/vendor/update">{{template "hidden" $p}}<input type="hidden" name="source" value="{{.Name}}">
+<input name="ref" value="HEAD" size="10"><button class="small">що зміниться?</button></form>{{else}}<small>zip-реліз: змінити pin у config.yaml</small>{{end}}</td></tr>{{end}}</table>
 <p>DROP: {{len .Cfg.Drop}} · INFO: {{len .Cfg.Info}} · OLD_YEAR: {{.Cfg.OldYear}} · YARA-Forge джерел: {{len .Cfg.ForgeSources}}</p>
 <div class="row">
 <form method="post" action="/vendor/regenerate">{{template "hidden" $p}}<button>Перегенерувати й оновити звіт</button></form>
@@ -35,9 +42,38 @@
 <button class="primary">Закріпити {{short .To}}</button></form>{{else}}<p>Вже закріплено тут.</p>{{end}}
 <p class="hint">Після закріплення — збирання і лабораторія покажуть вплив на чистих документах і ШПЗ.</p>
 </section>{{end}}
-{{if .Report}}<section class="card"><h2>Звіт генератора</h2><pre class="code">{{.Report}}</pre></section>{{end}}
+<section class="card"><h2>YARA-Forge — дзеркало</h2>
+<p class="hint">Hive щодня забирає новий реліз YARA-Forge (core, extended, full, журнал) з sha256 — вхід для джерела <code>yara-forge</code> вище; на ПК напряму не йде.
+{{if .ForgePin}}Зараз у правилах: <code>{{.ForgePin}}</code>.{{end}}</p>
+{{if $p.Can.editor}}<form method="post" action="/forge/check" class="row">{{template "hidden" $p}}<button class="small">Перевірити зараз</button></form>{{end}}
+<table><tr><th>реліз</th><th>забрано</th><th>файли</th></tr>
+{{range $r := .Forge}}<tr><td>{{$r.Tag}}{{if and $.Data.ForgePin (ne $r.Tag $.Data.ForgePin)}} <span class="tag">новіший за правила</span>{{end}}</td><td><small>{{$r.Mirrored}}</small></td>
+<td>{{range $r.Assets}}<a href="/forge/file?tag={{$r.Tag}}&name={{.Name}}">{{.Name}}</a> <small>{{printf "%.1f" (mb .Size)}} МБ · <code>{{short .SHA256}}</code></small><br>{{end}}</td></tr>
+{{else}}<tr><td colspan="3">ще нічого</td></tr>{{end}}</table>
+</section>
+{{if .Report}}<details class="card"><summary>Звіт генератора (що взято / відкинуто і чому)</summary><pre class="code">{{.Report}}</pre></details>{{end}}
+<section class="card"><h2>Критичні правила</h2>
+<p class="hint">З приватного репозиторію (напр. <code>docscan-critical</code> на Forgejo) за токеном: <code>critical/*.yar</code> — у простір, <code>tests/match</code> і
+<code>tests/no-match</code> — у сховище Hive. Кожне збирання спершу забирає свіже; прибране в репозиторії прибирається. У пакет вони йдуть лише всередині
+підписаного zip (публічна ціль — з окремим підтвердженням під час публікації).{{with .CritFiles}} Зараз: {{range .}}<code>{{.}}</code> {{end}}{{end}}</p>
+<form method="post" action="/critical/source" class="row">{{template "hidden" $p}}
+<input name="url" size="44" value="{{with .Critical}}{{.URL}}{{end}}" placeholder="https://forgejo…/org/docscan-critical.git">
+<input name="ref" size="8" value="{{with .Critical}}{{.Ref}}{{else}}main{{end}}">
+<select name="token"><option value="">без токена</option>{{$cur := ""}}{{with .Critical}}{{$cur = .Token}}{{end}}{{range .Keys}}<option {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}</select>
+{{if $p.Can.admin}}<button>Зберегти</button>{{end}}</form>
+{{if .Critical}}{{if $p.Can.editor}}<form method="post" action="/critical/sync" class="row">{{template "hidden" $p}}<button class="small">Забрати зараз</button></form>{{end}}{{end}}
+<details><summary>Разовий імпорт з теки на сервері</summary>
+<form method="post" action="/import/critical" class="stack">{{template "hidden" $p}}
+  <label>тека <input name="repo" required placeholder="/srv/docscan-critical"></label><button>Імпортувати</button></form></details>
+</section>
 {{else}}
-<p>У простору ще немає генератора: дерево правил береться з джерела як є.</p>
+<p>У простору ще немає вендорних джерел.</p>
+{{if .NoSources}}<form method="post" action="/sources/add" class="stack card">{{template "hidden" $p}}
+  <p class="hint">Спершу — дерево правил DocScan (як <code>yara-docscan-rules</code>): з нього береться база; потім — імпорт налаштувань генератора нижче.</p>
+  <label>id <input name="id" value="docscan-rules" required></label>
+  <label>git URL або шлях <input name="url" required placeholder="https://github.com/rifatismailov/yara-docscan-rules.git"></label>
+  <label>гілка / тег <input name="ref" value="main"></label>
+  <button>Завантажити й закріпити</button></form>{{end}}
 <form method="post" action="/vendor/import" class="stack card">{{template "hidden" $p}}
   <label>build_vendor_rules.py <input name="script" required placeholder="/Users/…/yara-docscan-rules/tools/build_vendor_rules.py"></label>
   <label>vendor-selection.txt <input name="selection" required placeholder="/Users/…/yara-docscan-rules/tools/vendor-selection.txt"></label>

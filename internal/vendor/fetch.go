@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +35,12 @@ func (c Cache) releaseDir(s Source) string {
 // <from>/<name> або розпакований реліз з <from>/<name>/.release; без неї — з мережі (URL джерела).
 // Повертає sha256 архіву релізу (для git — "").
 func (c Cache) Fetch(s Source, from string) (string, error) {
+	if !nameRe.MatchString(s.Name) {
+		return "", fmt.Errorf("vendor source name %q: a-z 0-9 . _ -", s.Name)
+	}
+	if !pinRe.MatchString(s.Pin) {
+		return "", fmt.Errorf("%s: pin %q - a full git commit (40 hex) or release:<tag>", s.Name, s.Pin)
+	}
 	if s.IsRelease() {
 		dst := c.releaseDir(s)
 		if _, err := os.Stat(filepath.Join(dst, ".release")); err == nil {
@@ -80,13 +87,20 @@ func (c Cache) Fetch(s Source, from string) (string, error) {
 	if url != s.URL { // надалі оновлення — з самого джерела
 		r.Run("remote", "set-url", "origin", s.URL)
 	}
+	if !pinRe.MatchString(s.Pin) {
+		return "", fmt.Errorf("%s: pin %q - a full git commit (40 hex) or release:<tag>", s.Name, s.Pin)
+	}
 	if _, err := r.Resolve(s.Pin); err != nil {
-		if _, ferr := r.Run("fetch", "-q", "origin", s.Pin); ferr != nil {
+		if _, ferr := r.Run("fetch", "-q", "--", "origin", s.Pin); ferr != nil {
 			return "", fmt.Errorf("%s: commit %s is not in %s", s.Name, first(s.Pin, 12), url)
 		}
 	}
 	return "", nil
 }
+
+var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+var pinRe = regexp.MustCompile(`^([0-9a-f]{40}|release:[A-Za-z0-9._-]{1,64})$`)
 
 // Repo — bare-клон git-джерела.
 func (c Cache) Repo(s Source) (*gitx.Repo, error) {
@@ -152,6 +166,11 @@ func unzip(src, dst string) error {
 		return err
 	}
 	defer zr.Close()
+	const maxFiles, maxEntry, maxTotal = 20000, int64(1 << 30), int64(4 << 30)
+	if len(zr.File) > maxFiles {
+		return fmt.Errorf("%s: %d entries - more than %d (not a rules release?)", src, len(zr.File), maxFiles)
+	}
+	var total int64
 	for _, e := range zr.File {
 		name := filepath.Clean(filepath.FromSlash(e.Name))
 		if strings.HasPrefix(name, "..") || filepath.IsAbs(name) {
@@ -172,11 +191,15 @@ func unzip(src, dst string) error {
 			rc.Close()
 			return err
 		}
-		_, err = io.Copy(f, io.LimitReader(rc, 1<<30))
+		n, err := io.Copy(f, io.LimitReader(rc, maxEntry+1))
 		rc.Close()
 		f.Close()
 		if err != nil {
 			return err
+		}
+		total += n
+		if n > maxEntry || total > maxTotal { // не обрізати мовчки: помилка
+			return fmt.Errorf("%s: %s is too large (entry > %d or total > %d bytes)", src, e.Name, maxEntry, maxTotal)
 		}
 	}
 	return nil

@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -17,10 +18,15 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
+
+	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
+	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
 	"github.com/rifatismailov/Anthophila_Hive/internal/checks"
@@ -48,6 +54,25 @@ type Server struct {
 	tpl  *template.Template
 	opts Options
 	lim  *limiter
+	// forgeDay — день останньої перевірки YARA-Forge за розкладом
+	forgeDay string
+	// jobs — запуски стрічок (простір -> останній), з прогресом для /feeds/progress
+	jobsMu sync.Mutex
+	jobs   map[string]*feedJob
+	mfails mirrorFails // невдалі токени дзеркала за адресою
+	// журнал безпеки: стан дзеркал; коли востаннє писали подію дзеркала з адреси
+	mhealth mirrorHealth
+	mlogMu  sync.Mutex
+	mlog    map[string]time.Time
+}
+
+// getPages — що можна відкрити GET-запитом (сторінки без дій; дія через GET обійшла б роль і CSRF).
+var getPages = map[string]bool{
+	"/": true, "/docs": true, "/library": true, "/rule": true, "/own": true, "/own/edit": true, "/lists": true,
+	"/sources": true, "/vendor": true, "/releases": true, "/release": true, "/release/download": true, "/publish": true,
+	"/lists/publish": true, "/editions": true, "/feeds": true, "/feeds/progress": true, "/feeds/run/view": true,
+	"/forge/file": true, "/lab": true, "/lab/report": true, "/dupes": true, "/settings": true, "/keys": true,
+	"/users": true, "/profile": true, "/ws/create": true,
 }
 
 // Options — як слухати (PLAN.md, розділ 11: сервер організації).
@@ -82,13 +107,35 @@ func Serve(a *hive.App, o Options) error {
 		return err
 	}
 	s.opts = o
-	srv := &http.Server{Addr: o.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Minute, WriteTimeout: 60 * time.Minute}
+	go s.scheduler(nil) // стрічки відомого ШПЗ і YARA-Forge — раз на добу
+	srv := &http.Server{Addr: o.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Minute, WriteTimeout: 60 * time.Minute,
+		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
+	seclog.Log(seclog.Event{Event: "service.start", Severity: seclog.Medium, Outcome: "success", Detail: "listen " + o.Listen})
+	s.checkMirrors(time.Now())
+	go func() { // зупинка (docker stop, systemctl stop) — подія і акуратне завершення
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+		got := <-sig
+		seclog.Log(seclog.Event{Event: "service.stop", Severity: seclog.High, Outcome: "success", Detail: "signal " + got.String()})
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		srv.Shutdown(ctx)
+	}()
 	if tls {
 		fmt.Printf("Anthophila_Hive: https://%s/\n", o.Listen)
-		return srv.ListenAndServeTLS(o.TLSCert, o.TLSKey)
+		return served(srv.ListenAndServeTLS(o.TLSCert, o.TLSKey))
 	}
 	fmt.Printf("Anthophila_Hive: http://%s/%s\n", o.Listen, map[bool]string{true: " (HTTPS at the reverse proxy)", false: ""}[o.BehindProxy])
-	return srv.ListenAndServe()
+	return served(srv.ListenAndServe())
+}
+
+// served — після Shutdown сервер повертає ErrServerClosed: це звичайна зупинка, не помилка.
+func served(err error) error {
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	seclog.Log(seclog.Event{Event: "service.failed", Severity: seclog.Critical, Outcome: "failure", Detail: err.Error()})
+	return err
 }
 
 // New — сервер (для тестів — без прослуховування).
@@ -102,6 +149,7 @@ func New(a *hive.App, ws string) (*Server, error) {
 			return s
 		},
 		"join":      strings.Join,
+		"pin":       vendor.ShowPin,
 		"add":       func(a, b int) int { return a + b },
 		"q":         url.QueryEscape,
 		"keyid":     keyID,
@@ -133,12 +181,14 @@ func keyID(pub string) string {
 var postRole = map[string]auth.Role{
 	"/decide": auth.Editor, "/own/save": auth.Editor, "/own/delete": auth.Editor, "/own/test/add": auth.Editor,
 	"/own/test/remove": auth.Editor, "/own/test/run": auth.Editor, "/lists/add": auth.Editor, "/lists/remove": auth.Editor,
-	"/sources/add": auth.Editor, "/sources/pin": auth.Editor, "/import/critical": auth.Editor, "/import/list": auth.Editor,
+	"/sources/add": auth.Admin, "/sources/pin": auth.Editor, "/import/critical": auth.Admin, "/import/list": auth.Editor,
 	"/build": auth.Editor, "/lab/run": auth.Editor, "/dupes/keep": auth.Editor, "/dupes/drop-in": auth.Editor,
-	"/vendor/update": auth.Editor, "/vendor/pin": auth.Editor, "/vendor/regenerate": auth.Editor, "/vendor/import": auth.Editor,
-	"/vendor/history": auth.Editor, "/vendor/fetch": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Editor,
+	"/vendor/update": auth.Editor, "/vendor/pin": auth.Editor, "/vendor/regenerate": auth.Editor, "/vendor/import": auth.Admin,
+	"/vendor/history": auth.Admin, "/vendor/fetch": auth.Admin, "/vendor/base": auth.Admin, "/critical/source": auth.Admin, "/critical/sync": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Admin,
 	"/lab/accept": auth.Reviewer, "/approve": auth.Reviewer,
 	"/publish": auth.Publisher, "/lists/publish": auth.Publisher, "/editions/save": auth.Admin,
+	"/feeds/save": auth.Admin, "/feeds/run": auth.Publisher, "/forge/check": auth.Editor,
+	"/keys/allow": auth.Admin, "/keys/deny": auth.Admin,
 	"/ws/create": auth.Admin, "/key/new": auth.Admin, "/target/add": auth.Admin, "/target/delete": auth.Admin, "/target/token": auth.Admin,
 	"/lab/set/add": auth.Admin, "/lab/set/remove": auth.Admin, "/lab/set/files": auth.Editor, "/lab/set/file/remove": auth.Editor, "/lab/config": auth.Admin, "/settings/floor": auth.Admin,
 	"/users/add": auth.Admin, "/users/role": auth.Admin, "/users/disable": auth.Admin, "/users/password": auth.Admin,
@@ -168,7 +218,9 @@ func (s *Server) secure(r *http.Request) bool {
 
 func (s *Server) clientIP(r *http.Request) string {
 	if s.opts.BehindProxy {
-		if f := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); f != "" {
+		// остання адреса — та, що дописав сам proxy (першу може підставити клієнт)
+		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if f := strings.TrimSpace(parts[len(parts)-1]); f != "" {
 			return f
 		}
 	}
@@ -200,6 +252,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.login(w, r)
 		return
 	}
+	if r.URL.Path == "/healthz" {
+		s.healthz(w, r)
+		return
+	}
+	if r.URL.Path == "/mirror" || strings.HasPrefix(r.URL.Path, "/mirror/") { // дзеркало для ПК — без входу, лише читання
+		if r.URL.Path == "/mirror" {
+			http.Redirect(w, r, "/mirror/", http.StatusMovedPermanently)
+			return
+		}
+		s.mirror(w, r)
+		return
+	}
 	var ss *auth.Session
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		ss, _ = s.app.Auth.Session(c.Value, time.Now())
@@ -213,6 +277,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, ss))
+	// GET — лише сторінки з переліку; усе інше (дії) — тільки POST: перевірка ролі, CSRF і s.mu нижче
+	if r.Method != http.MethodPost && !getPages[r.URL.Path] {
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "this action needs a form (POST)", http.StatusMethodNotAllowed)
+		return
+	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
 		if err := r.ParseMultipartForm(64 << 20); err != nil && err != http.ErrNotMultipart {
@@ -220,6 +290,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if subtle.ConstantTimeCompare([]byte(r.FormValue("csrf")), []byte(ss.CSRF)) != 1 {
+			s.secEvent(r, "auth.csrf_failed", seclog.High, "failure", "form token mismatch")
 			http.Error(w, "bad form token (reload the page)", http.StatusForbidden)
 			return
 		}
@@ -228,6 +299,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			need = auth.Admin // нова дія без запису в таблиці — лише адміністратор
 		}
 		if ss.User.Role < need {
+			s.secEvent(r, "auth.forbidden", seclog.Medium, "failure", fmt.Sprintf("needs %s, has %s", need, ss.User.Role))
 			w.WriteHeader(http.StatusForbidden)
 			s.render(w, r, "error", "Немає прав", fmt.Errorf("this action needs the role %s (you are %s)", need, ss.User.Role))
 			return
@@ -258,7 +330,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"/releases": s.releases, "/build": s.build, "/release": s.release, "/release/download": s.releaseDownload, "/editions": s.editionsPage, "/editions/save": s.editionsSave, "/publish": s.publish, "/approve": s.approve,
 		"/logout": s.logout, "/docs": s.docs,
 	}
-	for _, m := range []map[string]func(http.ResponseWriter, *http.Request){s.labRoutes(), s.vendorRoutes(), s.accountRoutes()} {
+	for _, m := range []map[string]func(http.ResponseWriter, *http.Request){s.labRoutes(), s.vendorRoutes(), s.accountRoutes(), s.feedsRoutes()} {
 		for k, v := range m {
 			routes[k] = v
 		}
@@ -329,6 +401,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name, title stri
 }
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, e error) {
+	if errors.Is(e, secrets.ErrWrongPassphrase) {
+		s.secEvent(r, "keystore.unlock_failed", seclog.High, "failure", "wrong keystore passphrase")
+	}
 	w.WriteHeader(http.StatusBadRequest)
 	s.render(w, r, "error", "Помилка", e)
 }
@@ -379,8 +454,16 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		_, d.Counts[k], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Kind: k, Limit: 1})
 	}
 	_, d.Counts["org"], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Origin: "org", Limit: 1})
+	d.Counts["own"] = d.Counts["org"] + d.Counts["policy"] + d.Counts["critical"] // усе зі сторінки «Власні правила»
+	_, d.Counts["generator"], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Origin: "vendor", Kind: "dropped", Limit: 1})
 	dec, _ := ws.Decisions()
-	d.Counts["dropped"] = len(dec)
+	for _, x := range dec {
+		if x.Status == "drop" {
+			d.Counts["dropped"]++
+		}
+	}
+	// у пакеті: правила виявлення бібліотеки без вирізаних рішеннями (у бібліотеці вони лишаються — з позначкою)
+	d.Counts["package"] = d.Counts["detection"] - d.Counts["dropped"]
 	tests, _ := ws.Tests()
 	d.Tests = len(tests)
 	d.Releases, _ = s.app.DB.Releases(ws.Cfg.Name)
@@ -588,6 +671,8 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 type ownData struct {
 	Org, Critical []string
 	Tests         map[string]int
+	Policy        bool // є base/docscan-policy.yar
+	PolicyRules   int
 }
 
 func (s *Server) own(w http.ResponseWriter, r *http.Request) {
@@ -597,6 +682,9 @@ func (s *Server) own(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := ownData{Org: ws.OwnFiles("org"), Critical: ws.OwnFiles("critical"), Tests: map[string]int{}}
+	if b, err := os.ReadFile(ws.OwnPath("policy", hive.PolicyFile)); err == nil {
+		d.Policy, d.PolicyRules = true, len(yaraparse.Parse(string(b)).Rules)
+	}
 	tests, _ := ws.Tests()
 	for _, t := range tests {
 		d.Tests[t.Scope]++
@@ -656,8 +744,11 @@ func (s *Server) ownEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := editData{Kind: r.FormValue("kind"), Name: r.FormValue("name"), Template: r.FormValue("template")}
-	if d.Kind != "org" && d.Kind != "critical" {
+	if d.Kind != "org" && d.Kind != "critical" && d.Kind != "policy" {
 		d.Kind = "org"
+	}
+	if d.Kind == "policy" {
+		d.Name = hive.PolicyFile
 	}
 	if d.Name == "" {
 		d.New = true
@@ -800,14 +891,43 @@ func (s *Server) testRun(w http.ResponseWriter, r *http.Request) {
 
 type listsData struct {
 	White, Black *orglists.List
+	Q            string    // пошук за записами
+	Tab          string    // white | black | publish — що показано
+	WhiteRows    []listRow // що показати (усі або знайдені)
+	BlackRows    []listRow
 	Warn         map[string][]string // "white:3" -> зауваження
 	All          []lists.Warning
 	Targets      []workspace.Target
 	Confirm      *workspace.Target
 }
 
+// listRow — запис списку на сторінці (I — номер у списку: його бере «прибрати»).
+type listRow struct {
+	I    int
+	E    orglists.Entry
+	Warn []string
+}
+
+func listRows(kind string, l *orglists.List, q string, warn map[string][]string) []listRow {
+	q = strings.ToLower(strings.TrimSpace(q))
+	var out []listRow
+	for i, e := range l.Entries {
+		if q != "" && !strings.Contains(strings.ToLower(e.Path+" "+e.LnkTarget+" "+e.SHA256+" "+e.Comment+" "+e.By+" "+e.Added), q) {
+			continue
+		}
+		out = append(out, listRow{I: i, E: e, Warn: warn[fmt.Sprintf("%s:%d", kind, i)]})
+	}
+	return out
+}
+
 func (s *Server) listsPage(w http.ResponseWriter, r *http.Request, ws *workspace.WS, confirm *workspace.Target) {
-	d := listsData{Warn: map[string][]string{}}
+	d := listsData{Warn: map[string][]string{}, Q: r.FormValue("q"), Tab: r.FormValue("tab")}
+	if confirm != nil {
+		d.Tab = "publish"
+	}
+	if d.Tab != "black" && d.Tab != "publish" {
+		d.Tab = "white"
+	}
 	var err error
 	d.White, d.Black, d.All, err = s.app.Lists(ws)
 	if err != nil {
@@ -818,8 +938,9 @@ func (s *Server) listsPage(w http.ResponseWriter, r *http.Request, ws *workspace
 		k := fmt.Sprintf("%s:%d", x.Kind, x.Index)
 		d.Warn[k] = append(d.Warn[k], x.Text)
 	}
+	d.WhiteRows, d.BlackRows = listRows("white", d.White, d.Q, d.Warn), listRows("black", d.Black, d.Q, d.Warn)
 	for _, t := range ws.Cfg.Targets {
-		if strings.HasPrefix(t.Kind, "lists-") {
+		if strings.HasPrefix(t.Kind, "lists-") || hive.IsEditionsTarget(t) { // редакції — лише теки зі списками
 			d.Targets = append(d.Targets, t)
 		}
 	}
@@ -874,7 +995,7 @@ func (s *Server) listsAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/lists", "запис додано")
+	s.back(w, r, "/lists", "запис додано", "tab", kind)
 }
 
 func entryText(e orglists.Entry) string {
@@ -907,7 +1028,7 @@ func (s *Server) listsRemove(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/lists", "запис прибрано")
+	s.back(w, r, "/lists", "запис прибрано", "tab", kind)
 }
 
 func (s *Server) listsPublish(w http.ResponseWriter, r *http.Request) {
@@ -925,7 +1046,7 @@ func (s *Server) listsPublish(w http.ResponseWriter, r *http.Request) {
 		s.listsPage(w, r, ws, t) // сторінка підтвердження
 		return
 	}
-	res, err := s.app.PublishLists(ws, t.ID, who(r), nil)
+	res, err := s.app.PublishListsAck(ws, t.ID, who(r), r.FormValue("ack_public") == "on", nil)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -951,9 +1072,8 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d := sourcesData{}
-	d.Sources, _ = ws.Sources()
-	s.render(w, r, "sources", "Джерела", d)
+	_ = ws
+	s.vendorPage(w, r) // джерела й вендорні — одна сторінка
 }
 
 func (s *Server) sourcesAdd(w http.ResponseWriter, r *http.Request) {
@@ -968,7 +1088,7 @@ func (s *Server) sourcesAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/sources", "джерело додано й закріплено")
+	s.back(w, r, "/vendor", "джерело додано й закріплено")
 }
 
 func (s *Server) sourcesPin(w http.ResponseWriter, r *http.Request) {
@@ -1293,6 +1413,8 @@ func docAnchor(path string) string {
 		return "dupes"
 	case strings.HasPrefix(path, "/lab"):
 		return "lab"
+	case strings.HasPrefix(path, "/feeds") || strings.HasPrefix(path, "/forge"):
+		return "feeds"
 	case strings.HasPrefix(path, "/editions"):
 		return "editions"
 	case path == "/releases" || path == "/release" || path == "/release/download" || path == "/publish" || path == "/build" || path == "/approve":

@@ -67,7 +67,7 @@ func (a *App) buildEditions(w *workspace.WS, in build.Input, o build.Options, ma
 			r = main
 		} else {
 			vi := in
-			vi.NoOwn, vi.NoCritical = !e.Own, !e.Critical
+			vi.NoOwn, vi.NoCritical, vi.NoPolicy = !e.Own, !e.Critical, e.NoPolicy
 			if vi.NoCritical {
 				vi.Critical = nil
 			}
@@ -221,6 +221,9 @@ func (a *App) PublishEditions(w *workspace.WS, version, targetID, who string, ac
 	}
 	in := publish.EditionsInput{Workspace: w.Cfg.Name, Version: version, Created: rel.Created, RulesKey: w.Cfg.RulesKey.Public,
 		ListsKey: w.Cfg.ListsKey.Public, Hive: Version, PublicAck: ackPublic}
+	if needW || needB {
+		in.Root = a.feedRoot(w, []*lists.Signed{white, black}) // status.json стрічок — і після релізу правил
+	}
 	for _, eb := range plan.Editions {
 		pe := publish.EditionFiles{ID: eb.ID, Title: eb.Title, Description: eb.Description, Contents: eb.Contents(),
 			Critical: eb.CritFiles, Own: eb.OwnFiles, Files: eb.Files, PkgSHA: eb.PkgSHA}
@@ -254,6 +257,9 @@ func (a *App) PublishEditions(w *workspace.WS, version, targetID, who string, ac
 		note = " [PUBLIC with organisation data, confirmed by " + who + "]"
 	}
 	a.DB.Audit(w.Cfg.Name, who, "publish", fmt.Sprintf("editions %s (%s) -> %s: %s%s", version, strings.Join(ids, ", "), t.ID, status, note))
+	if err == nil && black != nil {
+		a.noteOwnPublished(w, black.Serial) // людина опублікувала списки — їх і повторює щоденний запуск
+	}
 	if err != nil {
 		return res, err
 	}

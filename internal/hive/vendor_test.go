@@ -1,15 +1,14 @@
 package hive
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/build"
-	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/install"
-	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/store"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
@@ -101,9 +100,14 @@ func TestVendorGeneratorFlow(t *testing.T) {
 		if _, ok := zipFiles["general/stale.yar"]; ok {
 			t.Fatal("stale generated file shipped")
 		}
-		for _, p := range []string{"general/apt.yar", "general/ind.yar", "file-index.yar", "LICENSE-upstream", "maldoc/vba_plaintext.yar"} {
-			if _, ok := zipFiles[p]; !ok && p != "LICENSE-upstream" {
+		for _, p := range []string{"general/apt.yar", "general/ind.yar", "file-index.yar", "docscan-index.yar", "docscan-policy.yar", "vendor-report.md"} {
+			if _, ok := zipFiles[p]; !ok {
 				t.Errorf("no %s in the package", p)
+			}
+		}
+		for _, p := range []string{"maldoc/vba_plaintext.yar", "docscan.yar"} {
+			if _, ok := zipFiles[p]; ok {
+				t.Errorf("%s in the package (the old DocScan rules are not shipped)", p)
 			}
 		}
 	}
@@ -137,67 +141,111 @@ func TestVendorGeneratorFlow(t *testing.T) {
 	if got, _, _ := a.DB.FindRules(store.RuleQuery{WS: "pub", Text: "APT_B"}); len(got) != 1 {
 		t.Fatal("APT_B not in the library after pinning")
 	}
+
+	// база в просторі: джерело-дерево прибрано, пакет — той самий байт у байт, рішення лишаються
+	if err := a.Decide(w, workspace.Decision{Source: "rules", File: "general/apt.yar", Rule: "APT_B", Status: "drop", Reason: "FP: test"}, "t"); err != nil {
+		t.Fatal(err)
+	}
+	before := packageFiles(t, a, w)
+	if _, ok := before["general/apt.yar"]; !ok || strings.Contains(string(before["general/apt.yar"]), "APT_B") {
+		t.Fatal("decision not applied before the move")
+	}
+	// звіт: кожне розібране правило — у наборі або з причиною; рішення — окремим розділом і в підсумку
+	vrep := string(before["vendor-report.md"])
+	m := regexp.MustCompile(`Rules parsed from the sources: (\d+) = kept (\d+) \+ dropped (\d+) \+ duplicates (\d+) \+ decisions (\d+)`).FindStringSubmatch(vrep)
+	if m == nil || !strings.Contains(vrep, "## Decisions (1)") || !strings.Contains(vrep, "general/apt.yar: APT_B — drop — FP: test (t, ") {
+		t.Fatalf("report without decisions:\n%s", vrep)
+	}
+	var n [5]int
+	for i := range n {
+		n[i], _ = strconv.Atoi(m[i+1])
+	}
+	if n[0] != n[1]+n[2]+n[3]+n[4] || n[4] != 1 {
+		t.Fatalf("accounting %v", n)
+	}
+	// у пакеті справді n[1] правил вендорних файлів
+	kept := 0
+	for p, b := range before {
+		if strings.HasPrefix(p, "general/") || strings.HasPrefix(p, "maldoc/") {
+			kept += len(regexp.MustCompile(`(?m)^\s*(private\s+|global\s+)*rule\s+\w+`).FindAllString(string(b), -1))
+		}
+	}
+	if kept != n[1] {
+		t.Fatalf("package has %d vendor rules, the report says kept %d", kept, n[1])
+	}
+	moved, err := a.MigrateBase(w, "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(moved, ",") != "docscan-policy.yar" {
+		t.Fatalf("moved %v", moved)
+	}
+	after := packageFiles(t, a, w)
+	if len(after) != len(before) {
+		t.Fatalf("files %d -> %d", len(before), len(after))
+	}
+	for p, b := range before {
+		if string(after[p]) != string(b) {
+			t.Fatalf("%s differs after the move", p)
+		}
+	}
+	srcs, _ := w.Sources()
+	if len(srcs) != 1 || srcs[0].ID != BaseID || !IsBase(srcs[0]) {
+		t.Fatalf("sources %+v", srcs)
+	}
+	if dec, _ := w.Decisions(); len(dec) != 1 || dec[0].Source != BaseID {
+		t.Fatalf("decisions %+v", dec)
+	}
+	if got, _, _ := a.DB.FindRules(store.RuleQuery{WS: "pub", Origin: "rules"}); len(got) != 0 {
+		t.Fatalf("old source still indexed: %d", len(got))
+	}
+	if got, _, _ := a.DB.FindRules(store.RuleQuery{WS: "pub", Origin: BaseID, Text: "APT_A"}); len(got) != 1 {
+		t.Fatal("vendor rule not in the library after the move")
+	}
+	if err := a.Pin(w, BaseID, "HEAD", "t"); err == nil {
+		t.Fatal("pinned the base")
+	}
+	if _, err := a.MigrateBase(w, "t"); err == nil {
+		t.Fatal("moved twice")
+	}
+	// policy — редагується як власні правила (base/docscan-policy.yar), іде в пакет, не видаляється
+	pol := "import \"docscan\"\nrule DS_P { meta: severity = \"HIGH\" condition: false }\nrule DS_Q { meta: severity = \"MEDIUM\" condition: false }\n"
+	if _, saved, err := a.SaveOwnRule(w, "policy", "other.yar", pol, "t"); err == nil || saved {
+		t.Fatal("policy saved under another name")
+	}
+	if fs, saved, err := a.SaveOwnRule(w, "policy", PolicyFile, pol, "t"); err != nil || !saved {
+		t.Fatalf("policy not saved: %v %+v", err, fs)
+	}
+	if got := packageFiles(t, a, w); !strings.Contains(string(got["docscan-policy.yar"]), "DS_Q") {
+		t.Fatal("edited policy not in the package")
+	}
+	if err := a.DeleteOwnRule(w, "policy", PolicyFile, "t"); err == nil {
+		t.Fatal("policy deleted")
+	}
+	if a.Tools.Configured() {
+		if b, err := a.Build(w, "patch", false, "t"); err != nil || !b.OK() {
+			t.Fatalf("build after the move: %v", err)
+		}
+	}
 }
 
-// Справжні джерела: пакет Hive з генератором = офіційний реліз v1.0.0 (ті самі файли, ті самі sha256, крім
-// VERSION.txt). HIVE_VENDOR_DIR, HIVE_RULES_REPO, HIVE_RELEASE_DIR, HIVE_YARA / HIVE_YARAC.
-func TestVendorRealParityPackage(t *testing.T) {
-	vdir, repo, rel := os.Getenv("HIVE_VENDOR_DIR"), os.Getenv("HIVE_RULES_REPO"), os.Getenv("HIVE_RELEASE_DIR")
-	if vdir == "" || repo == "" || rel == "" {
-		t.Skip("HIVE_VENDOR_DIR / HIVE_RULES_REPO / HIVE_RELEASE_DIR are not set")
-	}
-	var off manifest.Manifest
-	b, _ := os.ReadFile(filepath.Join(rel, install.ManifestName))
-	json.Unmarshal(b, &off)
-	d := t.TempDir()
-	a, err := Open(filepath.Join(d, "data"), yaraexec.FromEnv())
+// packageFiles — файли пакета з поточного стану простору (без підпису).
+func packageFiles(t *testing.T, a *App, w *workspace.WS) map[string][]byte {
+	t.Helper()
+	head, err := w.Head()
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, _ := a.CreateWS(workspace.Config{Name: "anthophila", Visibility: "public"}, "t")
-	if err := a.AddSource(w, workspace.Source{ID: "docscan-rules", URL: repo, Commit: off.Commit}, "t"); err != nil {
-		t.Fatal(err)
-	}
-	tools := filepath.Join(d, "tools")
-	if err := (&gitx.Repo{Dir: repo}).Extract(off.Commit, filepath.Join(d, "snap")); err != nil {
-		t.Fatal(err)
-	}
-	os.Rename(filepath.Join(d, "snap", "tools"), tools)
-	rep, err := a.ImportVendor(w, filepath.Join(tools, "build_vendor_rules.py"), filepath.Join(tools, "vendor-selection.txt"), vdir, "t", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("generator: %d files, %d rules", rep.Files, rep.Rules)
-	tmp := t.TempDir()
-	head, _ := w.Head()
-	in, err := a.input(w, head, tmp)
+	in, err := a.input(w, head, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if in.VendorTree, _, err = a.vendorTree(in.WSTree, in.SourceTree); err != nil {
 		t.Fatal(err)
 	}
-	files, notes, err := build.Files(in)
+	files, _, err := build.Files(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Log(notes)
-	n := 0
-	for p, h := range off.Files {
-		if p == "VERSION.txt" {
-			continue
-		}
-		n++
-		if b, ok := files[p]; !ok {
-			t.Errorf("missing %s", p)
-		} else if sha(b) != h {
-			t.Errorf("%s differs", p)
-		}
-	}
-	for p := range files {
-		if _, ok := off.Files[p]; !ok {
-			t.Errorf("extra %s", p)
-		}
-	}
-	t.Logf("%d package files = official %s", n, off.Version)
+	return files
 }

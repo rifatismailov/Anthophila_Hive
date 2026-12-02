@@ -7,39 +7,43 @@
 
 ```sh
 git clone https://github.com/rifatismailov/Anthophila_Hive.git && cd Anthophila_Hive
-docker build -t anthophila-hive .                                 # DocScan yara за замовчуванням: v1.0.7
-docker build --build-arg YARA_DOCSCAN_REF=v1.0.8 -t anthophila-hive .   # інша версія DocScan
+docker build -t anthophila-hive .                                 # DocScan yara за замовчуванням: v1.0.9
+docker build --build-arg YARA_DOCSCAN_REF=v1.0.10 -t anthophila-hive .  # інша версія DocScan
 ```
 
 В образі: `hive`, DocScan `yara` / `yarac` для Linux (форк YARA 4.6 з модулем `docscan`, зібраний з
 `rifatismailov/yara-docscan` на тегу), `git`, `bubblewrap`, `python3` (лише щоб імпортувати налаштування наявного
 `build_vendor_rules.py`). Працює від користувача `hive` (uid 10001), дані — у томі `/data`.
 
-## 2. Запуск
+## 2. Перший запуск (ізольована мережа, лише HTTPS 443)
 
 ```sh
-mkdir -p deploy/tls && cp /шлях/cert.pem /шлях/key.pem deploy/tls/        # сертифікат сервера організації
+# сертифікат сервера від центру сертифікації організації (SAN = ім'я / IP сервера), ключ читає лише uid 10001
+mkdir -p deploy/tls deploy/secrets
+cp /шлях/cert.pem /шлях/key.pem deploy/tls/ && sudo chown root:10001 deploy/tls/* && sudo chmod 0440 deploy/tls/*
+# ключ сервера для секретів «дозволених щоденним задачам» — поза томом даних (Docker secret)
+openssl rand -hex 32 > deploy/secrets/server.key && chmod 0400 deploy/secrets/server.key && sudo chown 10001 deploy/secrets/server.key
+
+docker compose -f deploy/docker-compose.yml build
+docker compose -f deploy/docker-compose.yml run --rm hive user add --name admin --role admin   # пароль — у терміналі
+docker compose -f deploy/docker-compose.yml run --rm hive keystore init                         # пароль сховища ключів
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-HTTPS — обов'язково (паролі, пароль сховища ключів):
+`serve` без жодного користувача не стартує — тому спершу `run --rm … user add`, потім `up`.
 
-| Як | Налаштування |
-|---|---|
-| сертифікат у Hive | `HIVE_TLS_CERT=/tls/cert.pem`, `HIVE_TLS_KEY=/tls/key.pem` (змонтовано лише на читання) |
-| reverse proxy з HTTPS (nginx, Caddy) | `HIVE_BEHIND_PROXY=1`; proxy передає `X-Forwarded-Proto: https` і `X-Forwarded-For` |
-| перевірка / перший запуск | `HIVE_SELF_SIGNED=1` — тимчасовий самопідписаний сертифікат у `/data/tls` |
+- **HTTPS — обов'язково.** Hive сам тримає TLS (`HIVE_TLS_CERT` / `HIVE_TLS_KEY`); порт 443 на сервері → 8740 у
+  контейнері. `--behind-proxy` (`HIVE_BEHIND_PROXY=1`) — лише якщо перед Hive справді стоїть proxy і порт 8740 ззовні
+  недоступний: Hive тоді вірить `X-Forwarded-For` / `-Proto`.
+- **Сертифікат.** Центр сертифікації організації (ПК вже йому довіряють) або свій CA, роздати ПК груповою політикою
+  («Довірені кореневі центри»). `HIVE_SELF_SIGNED=1` — лише для перевірки (`HIVE_HOSTNAME`, `HIVE_IP` — у SAN).
+- **Мережевий екран хоста:** вхідний 443 — лише з підмережі ПК, SSH — лише адмінам. Вихідний — лише куди Hive
+  справді ходить (abuse.ch, hashlookup.circl.lu, github.com — якщо стрічки / YARA-Forge / git; інакше — нічого).
+- **Час:** chrony на хості з внутрішнім NTP (контролер домену): TOTP, сесії, serial списків.
 
-Звичайний HTTP у мережу Hive не відкриває (лише на `127.0.0.1`).
+## 3. Налаштування
 
-## 3. Перший адміністратор і сховище ключів
-
-```sh
-docker compose -f deploy/docker-compose.yml exec hive hive user add --name admin --role admin   # пароль — у терміналі
-docker compose -f deploy/docker-compose.yml exec hive hive keystore init                         # пароль сховища ключів
-```
-
-Далі все — у веб-інтерфейсі `https://<сервер>:8740/`:
+Усе — у веб-інтерфейсі `https://<сервер>/`:
 
 1. **Користувачі** (адміністратор): люди організації з ролями. Кожен у **Профілі** змінює тимчасовий пароль і вмикає
    одноразові коди (TOTP).
@@ -58,10 +62,10 @@ docker compose -f deploy/docker-compose.yml exec hive hive keystore init        
 | Роль | Може |
 |---|---|
 | viewer | переглядати все |
-| editor | правила, рішення, списки, джерела, тести, збирання кандидатів, лабораторія |
+| editor | правила, рішення, списки, тести, збирання кандидатів, лабораторія (без імпорту скриптів і шляхів сервера) |
 | reviewer | + схвалювати релізи, приймати перевірені спрацювання лабораторії |
 | publisher | + підписувати й публікувати |
-| admin | + користувачі, ключі, цілі, набори лабораторії, налаштування |
+| admin | + користувачі, ключі, цілі, джерела (і їх токени), імпорт з тек сервера, набори лабораторії, налаштування |
 
 «Чотири ока» (увімкнено для нових просторів): реліз публікує не той, хто його зібрав; у публічну ціль — лише після
 схвалення саме цього пакета рецензентом, який його не збирав. Спроби входу: після 5 невдалих — блокування облікового
@@ -70,35 +74,86 @@ docker compose -f deploy/docker-compose.yml exec hive hive keystore init        
 ## 5. Секрети
 
 Ключі підпису правил і списків, токени — у `/data/keys`, кожен зашифрований паролем сховища (scrypt → AES-256-GCM).
-Пароль знають люди (зберігайте його в сейфі організації), не сервер: публікатор вводить його у формі на час
-підпису чи публікації, після дії він стирається з пам'яті. Без пароля сховища ключі не розшифрувати — і з резервної
-копії теж.
+Пароль знають люди (сейф організації), не сервер: публікатор вводить його у формі на час підпису чи публікації.
 
-## 6. Пісочниця для наборів лабораторії
+**Дозволені щоденним задачам** (Ключі → «дозволити»): токени, ключ abuse.ch і **ключ списків** (щоденні стрічки
+підписують чорний список) — ще й копія, зашифрована ключем сервера (`HIVE_SERVER_KEY_FILE`, Docker secret поза томом).
+**Ключ правил** дозволити не можна: реліз правил — завжди людина з паролем. Посилання на секрети (джерела, цілі,
+стрічки) задає лише адміністратор. Дзеркало для ПК (`/mirror/<ціль>/…`) — лише з токеном читання цілі.
 
-Набори скануються DocScan `yara` без прапорів лікування (заборонені в коді) і лише на читання. Додатково Hive
-запускає `yara` у пісочниці `bwrap` (без мережі, запис лише в тимчасову теку), якщо вона працює. У Docker зі
-стандартним профілем seccomp простори імен користувача заборонені — тоді `bwrap` не стартує, і звіт лабораторії
-показує «пісочниця: none» (ізоляцію дає сам контейнер: `read_only`, `cap_drop: ALL`, `no-new-privileges`). Щоб
-увімкнути `bwrap`, дайте контейнеру профіль seccomp, що дозволяє `unshare` / `clone` з `CLONE_NEWUSER` /
-`CLONE_NEWNET`, або запускайте Hive на хості як службу.
+## 6. Лабораторія і пісочниця
+
+Набори скануються DocScan `yara` без прапорів лікування (заборонені в коді), лише на читання, без переходу за
+посиланнями. Зразки ШПЗ (`malware`, `hostile`) — **лише в пісочниці** `bwrap`: без мережі, без оточення Hive, з
+порожніми `keys/` і `hive.db` замість справжніх. Немає пісочниці — Hive такі набори не сканує (чисті — сканує).
+
+У Docker зі стандартним seccomp `bwrap` не стартує (простори імен користувача заборонені). Варіанти:
+1. **Лабораторія зі ШПЗ — на окремій машині / ВМ** без ключів організації (найкраще); на сервері Hive — лише чисті
+   документи й критичні набори.
+2. Дозволити `bwrap` цьому контейнеру (`security_opt: [seccomp=unconfined, apparmor=unconfined]` або власний профіль
+   seccomp з `unshare`/`clone` `CLONE_NEWUSER`), на хості — `kernel.unprivileged_userns_clone=1`. Це послаблює
+   ізоляцію самого контейнера — лише якщо сервер нічого іншого не робить.
+3. `HIVE_LAB_UNSANDBOXED=1` — сканувати без пісочниці. **Не робіть цього** на сервері з ключами.
 
 ## 7. Резервні копії й оновлення
 
 ```sh
-docker compose -f deploy/docker-compose.yml exec hive hive backup --out /data/backup-$(date +%F).tar.gz
-docker compose -f deploy/docker-compose.yml cp hive:/data/backup-2026-11-22.tar.gz .
+docker compose -f deploy/docker-compose.yml exec hive hive backup --out /tmp/backup-$(date +%F).tar.gz
+docker compose -f deploy/docker-compose.yml cp hive:/tmp/backup-$(date +%F).tar.gz .
+age -r <ключ> -o backup.tar.gz.age backup-*.tar.gz && shred -u backup-*.tar.gz   # шифрувати й зберігати офлайн
 # відновлення — у нову теку даних:  hive restore --from backup.tar.gz --data /data-new
 ```
 
-У копії: БД, git просторів, зашифровані ключі, звіти лабораторії, активи релізів, сховище тестових файлів
+Секрети «для щоденних задач» і ключ сервера в копію **не** йдуть — після відновлення адміністратор дозволяє їх
+знову. У БД копії — секрети TOTP користувачів, тож копію все одно шифруйте. У копії: БД, git просторів, зашифровані ключі, звіти лабораторії, активи релізів, сховище тестових файлів
 (конфіденційні документи — зберігайте копію як дані організації; `--no-blobs` — без них). Копії наборів зі ШПЗ — лише з
 `--with-sets`. Кеш джерел не копіюється (завантажиться знову).
 
 Оновлення: новий образ (`docker compose build --pull && docker compose up -d`); дані в томі не змінюються, індекс
 бібліотеки старішого формату перебудовується сам.
 
-## 8. Що перевірено, а що — ні
+## 8. Моніторинг безпеки (Wazuh)
+
+Hive пише **журнал безпеки** — один рядок на подію, формат syslog з JSON (секретів у ньому немає ніколи):
+
+```
+Dec  2 10:15:01 hive anthophila-hive: {"ts":"2026-12-02T10:15:01Z","hive_event":"auth.login_failed","severity":"medium","outcome":"failure","srcuser":"ivan","srcip":"10.20.0.15","hive_host":"hive"}
+```
+
+| змінна | що |
+|---|---|
+| `HIVE_SECLOG` | файл (за замовчуванням `<data>/logs/security.log`; `off` — вимкнено); ротація 50 МБ × 5 |
+| `HIVE_SYSLOG` | `tcp://менеджер:514` або `udp://…` — ще й прямо на syslog-сервер (без агента) |
+| `HIVE_SECLOG_HOST` | ім'я сервера в рядку |
+
+Події: вхід / невдалий вхід / блокування (`auth.*`), CSRF і дії без прав, користувачі (створено, роль, вимкнено,
+скидання пароля, TOTP), сховище ключів і секрети (зокрема неправильний пароль сховища), ключі підпису, цілі,
+публікації та стрічки (невдалі — `outcome: failure`), дзеркало (`mirror.denied` — без токена / неправильний,
+`mirror.blocked` — 20 спроб за 10 хв, `mirror.not_found`), **стан дзеркал** (`mirror.unhealthy` / `mirror.recovered` —
+перевірка раз на 5 хв: тека є й не порожня, токен читання доступний; поки проблема лишається — повтор щогодини),
+`service.start` / `service.stop` / `service.failed`. Решта дій журналу Hive — як `audit.<дія>`.
+
+`GET /healthz` (без входу): `200 ok`, `503 degraded` (дзеркало несправне), нічого — Hive не відповідає.
+
+**Підключення** (файли — `deploy/wazuh/`):
+
+1. Менеджер Wazuh: `anthophila-hive_decoders.xml` → `/var/ossec/etc/decoders/`, `anthophila-hive_rules.xml` →
+   `/var/ossec/etc/rules/`, `systemctl restart wazuh-manager`. Перевірка: `/var/ossec/bin/wazuh-logtest` і вставити
+   рядок із `security.log` (приклади — у кінці файлу правил): має бути `decoder: anthophila-hive` і правило 1005xx.
+2. Сервер Hive (Docker-хост): агент Wazuh; `mkdir -p /srv/hive/logs && chown 10001:10001 /srv/hive/logs && chmod 0750 /srv/hive/logs`
+   (compose монтує її як `/logs`); фрагмент `ossec-agent.conf.xml` → `/var/ossec/etc/ossec.conf`;
+   `install -m 0755 hive-health.sh /usr/local/bin/` (CA організації — `HIVE_CA`, якщо не в системному сховищі);
+   `systemctl restart wazuh-agent`.
+3. Або без агента: `HIVE_SYSLOG=tcp://менеджер:514` і на менеджері
+   `<remote><connection>syslog</connection><port>514</port><protocol>tcp</protocol><allowed-ips>IP-Hive</allowed-ips></remote>`.
+   Агент усе одно потрібен для перевірки «Hive не відповідає» (якщо Hive упав, сам він про це не напише).
+
+Основні алерти: підбір пароля (6 невдалих входів за 2 хв з адреси, 10), блокування (10), створено користувача (8),
+роль admin / publisher (10), вимкнено TOTP (10), зміни сховища ключів і ключів (10), підбір пароля сховища (12),
+підбір токена дзеркала (10 за 2 хв, 10), дзеркало заблокувало адресу (12), **дзеркало не працює (12)**,
+**Hive не відповідає (12)**, сервіс упав (12), невдала публікація (8). Рівні й частоти — у файлі правил.
+
+## 9. Що перевірено, а що — ні
 
 - Перевірено: Hive під Linux (amd64 / arm64) збирається статично; HTTPS, вхід, ролі, TOTP, сховище ключів,
   «чотири ока», резервна копія — тестами й справжнім запуском сервера.

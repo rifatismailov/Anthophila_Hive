@@ -3,24 +3,36 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"strings"
 
+	"github.com/rifatismailov/Anthophila_Hive/internal/feeds"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
 	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
+	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 )
 
 type vendorData struct {
-	Cfg     *vendor.Config
-	Files   int
-	Report  string
-	Update  *hive.VendorUpdate
-	Changes map[string]int
+	Cfg       *vendor.Config
+	Files     int
+	Report    string
+	Update    *hive.VendorUpdate
+	Changes   map[string]int
+	Tree      *workspace.Source // джерело-дерево (git) — ще не перенесене в простір
+	Base      []string          // файли бази DocScan у просторі
+	Forge     []feeds.ForgeRelease
+	ForgePin  string
+	NoSources bool
+	Critical  *workspace.CriticalSource
+	CritFiles []string
+	Keys      []string
 }
 
 func (s *Server) vendorRoutes() map[string]func(http.ResponseWriter, *http.Request) {
 	return map[string]func(http.ResponseWriter, *http.Request){
 		"/vendor": s.vendorPage, "/vendor/import": s.vendorImport, "/vendor/update": s.vendorUpdate,
 		"/vendor/pin": s.vendorPin, "/vendor/regenerate": s.vendorRegenerate, "/vendor/history": s.vendorHistory,
-		"/vendor/fetch": s.vendorFetch,
+		"/vendor/fetch": s.vendorFetch, "/vendor/base": s.vendorBase,
+		"/critical/source": s.criticalSource, "/critical/sync": s.criticalSync,
 	}
 }
 
@@ -37,11 +49,45 @@ func (s *Server) vendorPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Files = len(sel)
+	srcs, _ := ws.Sources()
+	d.NoSources = len(srcs) == 0
+	for i := range srcs {
+		if srcs[i].Role == "rules-tree" && !hive.IsBase(srcs[i]) {
+			d.Tree = &srcs[i]
+		}
+	}
+	d.Base = hive.BaseFiles(ws)
+	d.Critical, d.CritFiles = ws.Cfg.CriticalSource, ws.OwnFiles("critical")
+	for _, e := range s.app.Keys.List() {
+		d.Keys = append(d.Keys, "hive:"+e.Name)
+	}
+	d.Forge, _ = s.app.ForgeMirror().Releases()
+	if d.Cfg != nil {
+		for _, x := range d.Cfg.Sources {
+			if x.Name == "yara-forge" {
+				d.ForgePin = strings.TrimPrefix(x.Pin, "release:")
+			}
+		}
+	}
 	d.Report, _ = s.app.VendorReport(ws)
 	if len(d.Report) > 200000 {
 		d.Report = d.Report[:200000] + "\n… (повний звіт — vendor/report.md у git простору)"
 	}
-	s.render(w, r, "vendor", "Вендорні правила", d)
+	s.render(w, r, "vendor", "Правила джерел", d)
+}
+
+// vendorBase — перенести базу DocScan у простір і прибрати джерело-дерево.
+func (s *Server) vendorBase(w http.ResponseWriter, r *http.Request) {
+	ws := s.postWS(w, r)
+	if ws == nil {
+		return
+	}
+	moved, err := s.app.MigrateBase(ws, who(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.back(w, r, "/vendor", fmt.Sprintf("базу перенесено в простір (%s); джерело прибрано — далі лише вендорні правила", strings.Join(moved, ", ")))
 }
 
 func (s *Server) vendorImport(w http.ResponseWriter, r *http.Request) {
@@ -124,4 +170,39 @@ func (s *Server) vendorFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.back(w, r, "/vendor", "джерела завантажено")
+}
+
+// criticalSource — звідки брати критичні правила (порожній URL — лише ручний імпорт).
+func (s *Server) criticalSource(w http.ResponseWriter, r *http.Request) {
+	ws := s.postWS(w, r)
+	if ws == nil {
+		return
+	}
+	var cs *workspace.CriticalSource
+	if u := strings.TrimSpace(r.FormValue("url")); u != "" {
+		cs = &workspace.CriticalSource{URL: u, Ref: r.FormValue("ref"), Token: r.FormValue("token")}
+	}
+	if err := s.app.SetCriticalSource(ws, cs, who(r)); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.back(w, r, "/vendor", "джерело критичних правил збережено; збирання бере їх звідти щоразу")
+}
+
+// criticalSync — забрати критичні правила зараз.
+func (s *Server) criticalSync(w http.ResponseWriter, r *http.Request) {
+	ws := s.postWS(w, r)
+	if ws == nil {
+		return
+	}
+	changed, n, nt, err := s.app.SyncCritical(ws, who(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	msg := fmt.Sprintf("критичні правила: %d файл(ів), %d тестових документів — без змін", n, nt)
+	if changed {
+		msg = fmt.Sprintf("критичні правила оновлено: %d файл(ів), %d тестових документів", n, nt)
+	}
+	s.back(w, r, "/vendor", msg)
 }

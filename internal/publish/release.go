@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -43,7 +44,7 @@ type ghForge struct {
 
 func (g ghForge) gh(args ...string) ([]byte, error) {
 	cmd := exec.Command("gh", args...)
-	cmd.Env = os.Environ()
+	cmd.Env = secrets.ChildEnv()
 	if g.token != "" {
 		cmd.Env = append(cmd.Env, "GH_TOKEN="+g.token)
 	}
@@ -289,7 +290,13 @@ func commitTree(t workspace.Target, in ReleaseInput, e Env) (string, error) {
 	}
 	defer os.RemoveAll(work)
 	r := &gitx.Repo{Auth: e.Auth}
-	if _, err := r.Run("clone", "-q", "--branch", t.Branch, t.Repo, work); err != nil {
+	if err := gitx.CheckURL(t.Repo); err != nil {
+		return "", err
+	}
+	if err := gitx.CheckBranch(t.Branch); err != nil {
+		return "", err
+	}
+	if _, err := r.Run("clone", "-q", "--branch", t.Branch, "--", t.Repo, work); err != nil {
 		return "", err
 	}
 	wr := &gitx.Repo{Dir: work, Auth: e.Auth}

@@ -93,6 +93,11 @@ func Get(ref string, unlock Unlock) ([]byte, error) {
 		if hiveStore == nil {
 			return nil, fmt.Errorf("secret %s: no Hive keystore", r)
 		}
+		if v, ok, err := hiveStore.OpenAuto(r.Name); err != nil {
+			return nil, err
+		} else if ok {
+			return v, nil // дозволено розкладу
+		}
 		if unlock == nil {
 			return nil, fmt.Errorf("secret %s: %w", r, ErrLocked)
 		}
@@ -120,7 +125,7 @@ func Get(ref string, unlock Unlock) ([]byte, error) {
 			return nil, err
 		}
 		defer Wipe(pw)
-		cmd := exec.Command("keepassxc-cli", "show", "-q", "-s", "-a", "Password", r.Name, r.Entry)
+		cmd := exec.Command(KeePassCLI(), "show", "-q", "-s", "-a", "Password", r.Name, r.Entry)
 		cmd.Stdin = bytes.NewReader(append(append([]byte(nil), pw...), '\n'))
 		out, err := cmd.Output()
 		if err != nil {

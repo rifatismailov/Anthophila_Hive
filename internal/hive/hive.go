@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/install"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/orglists"
+	"github.com/rifatismailov/Anthophila_Hive/internal/feeds"
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/lists"
 	"github.com/rifatismailov/Anthophila_Hive/internal/publish"
@@ -48,6 +50,11 @@ type App struct {
 	Unlock secrets.Unlock // пароль сховища ключів / бази KeePassXC на час однієї дії (CLI — з терміналу, веб — з форми)
 	Keys   secrets.Keystore
 	Auth   *auth.Store
+	// Updater — docscan-updater (DocScan services/cmd/updater): -CheckList перед публікацією списку зі стрічок.
+	Updater string
+	// FeedEndpoints / HTTP — адреси й клієнт для стрічок (nil — справжні; тести підставляють свій сервер).
+	FeedEndpoints *feeds.Endpoints
+	HTTP          *http.Client
 }
 
 // DefaultData — ~/.anthophila-hive або HIVE_DATA. Поза будь-яким git-репозиторієм: там зразки й документи.
@@ -72,6 +79,8 @@ func Open(data string, tools yaraexec.Tools) (*App, error) {
 		Cache: source.Cache{Root: filepath.Join(data, "cache", "sources")}, Tools: tools,
 		Keys: secrets.Keystore{Dir: filepath.Join(data, "keys")}}
 	secrets.UseKeystore(&a.Keys)
+	// сканер лабораторії (зразки ШПЗ) у пісочниці не бачить ключів і бази
+	yaraexec.Hidden = []string{filepath.Join(data, "keys"), filepath.Join(data, "hive.db"), filepath.Join(data, "hive.db-wal"), filepath.Join(data, "hive.db-shm")}
 	if a.Auth, err = auth.Open(db.DB); err != nil {
 		return nil, err
 	}
@@ -200,7 +209,7 @@ func (a *App) seed(k workspace.Key, what string) (string, error) {
 	if k.Public == "" || k.Secret == "" {
 		return "", fmt.Errorf("the workspace has no %s signing key (hive key new)", what)
 	}
-	b, err := secrets.Get(k.Secret, a.Unlock)
+	b, err := a.get(k.Secret)
 	if err != nil {
 		return "", err
 	}
@@ -220,7 +229,7 @@ func (a *App) auth(ref string) (*gitx.Auth, error) {
 	if ref == "" {
 		return nil, nil
 	}
-	b, err := secrets.Get(ref, a.Unlock)
+	b, err := a.get(ref)
 	if err != nil {
 		return nil, err
 	}
@@ -282,6 +291,9 @@ func (a *App) PinPreview(w *workspace.WS, id, ref string) (string, []source.Chan
 	if err != nil {
 		return "", nil, err
 	}
+	if IsBase(*s) {
+		return "", nil, fmt.Errorf("the base is part of the workspace - nothing to pin")
+	}
 	auth, err := a.auth(s.Token)
 	if err != nil {
 		return "", nil, err
@@ -303,6 +315,9 @@ func (a *App) Pin(w *workspace.WS, id, commit, who string) error {
 	s, err := a.source(w, id)
 	if err != nil {
 		return err
+	}
+	if IsBase(*s) {
+		return fmt.Errorf("the base is part of the workspace - nothing to pin")
 	}
 	r, err := a.Cache.Repo(*s)
 	if err != nil {
@@ -368,7 +383,7 @@ func (a *App) Reindex(w *workspace.WS) error {
 		if err != nil {
 			return err
 		}
-		err = a.Cache.Extract(s, tmp)
+		err = a.extractSource(s, w.Dir, tmp)
 		if err == nil {
 			var rules []store.Rule
 			if rules, err = source.Index(tmp, s.ID, ""); err == nil {
@@ -528,6 +543,9 @@ func (a *App) OwnRuleCheck(w *workspace.WS, kind, name, text string) ([]checks.F
 	if !ownNameRe.MatchString(name) {
 		return nil, fmt.Errorf("file name %q: NAME.yar of A-Z a-z 0-9 _ - .", name)
 	}
+	if kind == "policy" && name != PolicyFile {
+		return nil, fmt.Errorf("the DocScan policy is one file: %s", PolicyFile)
+	}
 	var fs []checks.Finding
 	if kind == "critical" {
 		fs = append(fs, checks.LintCritical(text)...)
@@ -536,11 +554,12 @@ func (a *App) OwnRuleCheck(w *workspace.WS, kind, name, text string) ([]checks.F
 	for _, r := range yaraparse.Parse(text).Rules {
 		others, _ := a.DB.RulesNamed(w.Cfg.Name, r.Name)
 		for _, o := range others {
-			sameFile := (o.Origin == kind && strings.TrimPrefix(strings.TrimPrefix(o.File, "org/"), "critical/") == name)
+			sameFile := (o.Origin == kind && strings.TrimPrefix(strings.TrimPrefix(o.File, "org/"), "critical/") == name) ||
+				(kind == "policy" && o.File == PolicyFile)
 			if sameFile {
 				continue
 			}
-			clash := (kind == "critical" && o.Kind == "critical") || (kind == "org" && o.Kind != "critical")
+			clash := (kind == "critical" && o.Kind == "critical") || (kind != "critical" && o.Kind != "critical")
 			if clash {
 				fs = append(fs, checks.Finding{Line: r.Line, Level: "error", Text: fmt.Sprintf("назва %s уже є в %s (%s) — назви мають бути унікальні", r.Name, o.File, o.Origin)})
 			}
@@ -567,8 +586,8 @@ func (a *App) OwnRuleCheck(w *workspace.WS, kind, name, text string) ([]checks.F
 
 // SaveOwnRule — зберегти власний файл правил, якщо в ньому немає помилок (простір завжди компілюється).
 func (a *App) SaveOwnRule(w *workspace.WS, kind, name, text, who string) ([]checks.Finding, bool, error) {
-	if kind != "org" && kind != "critical" {
-		return nil, false, fmt.Errorf("kind %q: org or critical", kind)
+	if kind != "org" && kind != "critical" && kind != "policy" {
+		return nil, false, fmt.Errorf("kind %q: org, critical or policy", kind)
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	fs, err := a.OwnRuleCheck(w, kind, name, text)
@@ -585,11 +604,20 @@ func (a *App) SaveOwnRule(w *workspace.WS, kind, name, text, who string) ([]chec
 		return nil, false, err
 	}
 	a.DB.Audit(w.Cfg.Name, who, "rule", fmt.Sprintf("save %s/%s", kind, name))
+	if kind == "policy" {
+		return fs, true, a.Reindex(w)
+	}
 	return fs, true, a.ReindexOwn(w)
 }
 
+// PolicyFile — policy модуля docscan у просторі (base/).
+const PolicyFile = "docscan-policy.yar"
+
 // DeleteOwnRule — прибрати власний файл правил.
 func (a *App) DeleteOwnRule(w *workspace.WS, kind, name, who string) error {
+	if kind == "policy" {
+		return fmt.Errorf("the DocScan policy cannot be deleted - without it DocScan gives no verdicts")
+	}
 	if err := os.Remove(w.OwnPath(kind, name)); err != nil {
 		return err
 	}
@@ -709,13 +737,17 @@ func (a *App) SignLists(w *workspace.WS, published map[string]int64) ([]*lists.S
 	if err != nil {
 		return nil, err
 	}
+	// записи стрічок з останнього запуску — щоб публікація не затерла їх списком лише організації
+	if black, err = a.effectiveBlack(w, white, black); err != nil {
+		return nil, err
+	}
 	now := time.Now()
 	var out []*lists.Signed
 	for _, x := range []struct {
 		kind string
 		l    *orglists.List
 	}{{"white", white}, {"black", black}} {
-		s, err := lists.Sign(x.l, x.kind, seed, w.Cfg.ListsKey.Public, published[x.kind], now)
+		s, err := lists.SignMax(x.l, x.kind, seed, w.Cfg.ListsKey.Public, published[x.kind], now, lists.Limit(w.Cfg.ListsMaxBytes()))
 		if err != nil {
 			return nil, err
 		}
@@ -724,25 +756,67 @@ func (a *App) SignLists(w *workspace.WS, published map[string]int64) ([]*lists.S
 	return out, nil
 }
 
-// PublishLists — підписати й опублікувати списки (лише явна дія людини).
+// PublishLists — підписати й опублікувати списки (окремо від правил і стрічок): ціль списків — обидва файли; ціль
+// редакцій — лише теки редакцій зі списками (пакети правил не чіпаються). Чорний — записи організації + записи
+// стрічок з останнього запуску.
 func (a *App) PublishLists(w *workspace.WS, targetID, who string, say func(string, ...any)) (*publish.Result, error) {
+	return a.PublishListsAck(w, targetID, who, false, say)
+}
+
+// PublishListsAck — PublishLists; ackPublic — людина дозволяє списки організації в цю публічну ціль (записується в ціль).
+func (a *App) PublishListsAck(w *workspace.WS, targetID, who string, ackPublic bool, say func(string, ...any)) (*publish.Result, error) {
 	t, err := w.Target(targetID)
 	if err != nil {
 		return nil, err
+	}
+	if ackPublic && t.Public && t.ListsPublic == "" {
+		nt := *t
+		nt.ListsPublic = who + " " + time.Now().UTC().Format("2006-01-02")
+		if err := a.SaveTarget(w, nt, who); err != nil {
+			return nil, err
+		}
+		a.DB.Audit(w.Cfg.Name, who, "publish", "lists of the organisation allowed on the PUBLIC target "+t.ID)
+		t = &nt
 	}
 	e, err := a.env(w, *t, say)
 	if err != nil {
 		return nil, err
 	}
-	cur, err := publish.CurrentSerials(*t, e)
+	var cur map[string]publish.EditionState
+	published := map[string]int64{}
+	if IsEditionsTarget(*t) {
+		if cur, err = publish.CurrentEditions(*t, e); err != nil {
+			return nil, err
+		}
+		for _, c := range cur {
+			for k, v := range c.Serials {
+				if v > published[k] {
+					published[k] = v
+				}
+			}
+		}
+	} else if published, err = publish.CurrentSerials(*t, e); err != nil {
+		return nil, err
+	}
+	signed, err := a.SignLists(w, published)
 	if err != nil {
 		return nil, err
 	}
-	signed, err := a.SignLists(w, cur)
-	if err != nil {
-		return nil, err
+	var white, black *lists.Signed
+	for _, s := range signed {
+		if s.Kind == "white" {
+			white = s
+		} else {
+			black = s
+		}
 	}
-	res, err := publish.Lists(w.Cfg, *t, signed, []string{w.Cfg.ListsKey.Public}, e)
+	var res *publish.Result
+	if IsEditionsTarget(*t) {
+		var tl FeedTargetLog
+		res, err = a.publishFeedLists(w, *t, e, cur, white, black, a.feedRoot(w, signed), &tl)
+	} else {
+		res, err = publish.Lists(w.Cfg, *t, signed, []string{w.Cfg.ListsKey.Public}, e)
+	}
 	status := "ok"
 	if err != nil {
 		status = err.Error()
@@ -755,6 +829,9 @@ func (a *App) PublishLists(w *workspace.WS, targetID, who string, say func(strin
 		a.DB.AddPublication(store.Publication{WS: w.Cfg.Name, What: s.Kind + "list", Version: fmt.Sprint(s.Serial), Target: t.ID, At: time.Now(), By: who, Location: loc, Result: status})
 	}
 	a.DB.Audit(w.Cfg.Name, who, "publish", fmt.Sprintf("lists -> %s: %s", t.ID, status))
+	if err == nil {
+		a.noteOwnPublished(w, black.Serial)
+	}
 	return res, err
 }
 
@@ -836,8 +913,11 @@ func (a *App) input(w *workspace.WS, wsCommit, tmp string) (build.Input, error) 
 		return build.Input{}, err
 	}
 	srcTree := filepath.Join(tmp, "src")
-	if err := a.Cache.Extract(*src, srcTree); err != nil {
+	if err := a.extractSource(*src, wsTree, srcTree); err != nil {
 		return build.Input{}, err
+	}
+	if IsBase(*src) {
+		src.Commit = wsCommit // база — частина простору
 	}
 	dec, err := snap.Decisions()
 	if err != nil {
@@ -854,6 +934,11 @@ type BuildResult struct {
 
 // Build — кандидат релізу: наступна версія, пакет, підпис ключем простору, контракт, критичні тести.
 func (a *App) Build(w *workspace.WS, bump string, checkTargets bool, who string) (*BuildResult, error) {
+	if w.Cfg.CriticalSource != nil { // критичні правила — свіжі з репозиторію (docscan-critical)
+		if _, _, _, err := a.SyncCritical(w, who); err != nil {
+			return nil, err
+		}
+	}
 	if st, _ := w.Repo.Line("status", "--porcelain"); st != "" {
 		if _, err := w.Commit("uncommitted changes before build", who); err != nil {
 			return nil, err
@@ -1151,7 +1236,7 @@ func (a *App) env(w *workspace.WS, t workspace.Target, say func(string, ...any))
 		return e, err
 	}
 	if t.PCsToken != "" {
-		b, err := secrets.Get(t.PCsToken, a.Unlock)
+		b, err := a.get(t.PCsToken)
 		if err != nil {
 			return e, err
 		}
@@ -1238,8 +1323,24 @@ func (a *App) Approve(w *workspace.WS, version, who, note string) error {
 	return nil
 }
 
-// PutToken — токен (git push, API релізів, читання дзеркала) у сховище ключів: hive:<назва>.
+// PutToken — токен (git push, API релізів, читання дзеркала, Auth-Key abuse.ch) у сховище ключів: hive:<назва>.
 func (a *App) PutToken(name string, value []byte, who string, replace bool) error {
+	return a.AddToken(TokenInput{Name: name, Value: value, Replace: replace}, who)
+}
+
+// TokenInput — новий токен одним кроком: значення, для чого, прив'язка і дозвіл розкладу.
+type TokenInput struct {
+	Name    string
+	Value   []byte
+	Replace bool
+	Note    string        // для чого (для людей)
+	WS      *workspace.WS // простір прив'язки (nil — без прив'язки)
+	Use     string        // "abuse.ch" — ключ стрічок простору; "target:<id>" — токен запису цілі; "" — нічого
+	Auto    bool          // дозволити розкладу (щоденні задачі без пароля сховища)
+}
+
+// AddToken — зберегти токен (пароль сховища — підтвердження), за потреби дозволити розкладу і прив'язати.
+func (a *App) AddToken(in TokenInput, who string) error {
 	if a.Unlock == nil {
 		return fmt.Errorf("the keystore passphrase is needed")
 	}
@@ -1248,9 +1349,102 @@ func (a *App) PutToken(name string, value []byte, who string, replace bool) erro
 		return err
 	}
 	defer secrets.Wipe(pass)
-	if err := a.Keys.Put(name, "token", "", value, pass, who, replace); err != nil {
+	if err := a.Keys.Put(in.Name, "token", "", in.Value, pass, who, in.Replace); err != nil {
 		return err
 	}
-	a.DB.Audit("*", who, "secret", "store token hive:"+name)
+	note := strings.TrimSpace(in.Note)
+	if note == "" {
+		switch {
+		case in.Use == "abuse.ch":
+			note = "abuse.ch Auth-Key (стрічки відомого ШПЗ)"
+		case strings.HasPrefix(in.Use, "target:"):
+			note = "запис у ціль " + strings.TrimPrefix(in.Use, "target:")
+		case strings.HasPrefix(in.Use, "read:"):
+			note = "токен читання дзеркала " + strings.TrimPrefix(in.Use, "read:") + " (ПК)"
+		}
+	}
+	if note != "" {
+		a.Keys.SetNote(in.Name, note)
+	}
+	detail := "store token hive:" + in.Name
+	if in.Auto {
+		if err := a.Keys.Allow(in.Name, pass); err != nil {
+			return err
+		}
+		detail += " (allowed for the schedule)"
+	}
+	a.DB.Audit("*", who, "secret", detail)
+	ref := "hive:" + in.Name
+	switch {
+	case in.WS == nil || in.Use == "":
+	case in.Use == "abuse.ch":
+		f := &workspace.Feeds{KnownGood: true, Schedule: "03:00"}
+		if in.WS.Cfg.Feeds != nil {
+			x := *in.WS.Cfg.Feeds
+			f = &x
+		}
+		f.AuthKey = ref
+		return a.SaveFeeds(in.WS, f, who)
+	case strings.HasPrefix(in.Use, "target:"):
+		return a.SetTargetToken(in.WS, strings.TrimPrefix(in.Use, "target:"), ref, who)
+	case strings.HasPrefix(in.Use, "read:"):
+		return a.SetTargetPCsToken(in.WS, strings.TrimPrefix(in.Use, "read:"), ref, who)
+	default:
+		return fmt.Errorf("unknown use %q", in.Use)
+	}
+	return nil
+}
+
+// SecretForMirror — токен читання цілі для перевірки запиту до дзеркала: лише секрети, доступні без пароля
+// сховища (дозволені щоденним задачам, env:, keychain:) — веб-запит ПК пароля не має.
+func (a *App) SecretForMirror(ref string) ([]byte, error) { return secrets.Get(ref, nil) }
+
+// SetTargetPCsToken — токен читання цілі для ПК (і для дзеркала Hive).
+func (a *App) SetTargetPCsToken(w *workspace.WS, id, ref, who string) error {
+	t, err := w.Target(id)
+	if err != nil {
+		return err
+	}
+	nt := *t
+	nt.PCsToken = ref
+	return a.SaveTarget(w, nt, who)
+}
+
+// AllowSecret / DenySecret — дозвіл розкладу для наявного секрету (пароль сховища — підтвердження).
+func (a *App) AllowSecret(name string, pass []byte, who string) error {
+	ref := "hive:" + name
+	for _, e := range a.Keys.List() {
+		if e.Name != name || e.Kind == "token" {
+			continue
+		}
+		// ключ підпису: лише ключ списків (щоденні стрічки підписують список); ключ правил — ніколи без людини
+		ok := false
+		for _, ws := range a.Workspaces() {
+			w, err := a.WS(ws)
+			if err != nil {
+				continue
+			}
+			if w.Cfg.RulesKey.Secret == ref {
+				return fmt.Errorf("hive:%s signs rules - it is never allowed for the schedule (a release is signed with the passphrase)", name)
+			}
+			ok = ok || w.Cfg.ListsKey.Secret == ref
+		}
+		if !ok {
+			return fmt.Errorf("hive:%s is a %s, not a token or the lists signing key - not allowed for the schedule", name, e.Kind)
+		}
+	}
+	if err := a.Keys.Allow(name, pass); err != nil {
+		return err
+	}
+	a.DB.Audit("*", who, "secret", "hive:"+name+" allowed for the schedule")
+	return nil
+}
+
+// DenySecret — більше не дозволяти розкладу.
+func (a *App) DenySecret(name, who string) error {
+	if err := a.Keys.Deny(name); err != nil {
+		return err
+	}
+	a.DB.Audit("*", who, "secret", "hive:"+name+" no longer allowed for the schedule")
 	return nil
 }

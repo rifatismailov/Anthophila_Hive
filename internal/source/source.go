@@ -27,6 +27,9 @@ func (c Cache) dir(s workspace.Source) string {
 
 // Fetch — оновити клон джерела (мережа).
 func (c Cache) Fetch(s workspace.Source, auth *gitx.Auth) (*gitx.Repo, error) {
+	if !workspace.ValidID(s.ID) {
+		return nil, fmt.Errorf("source id %q: lowercase latin letters, digits, . _ -", s.ID)
+	}
 	if s.Kind != "git" {
 		return nil, fmt.Errorf("source %s: kind %q is not supported yet (git)", s.ID, s.Kind)
 	}

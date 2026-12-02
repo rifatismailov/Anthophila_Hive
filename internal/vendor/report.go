@@ -1,6 +1,7 @@
 package vendor
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -71,4 +72,61 @@ func ParseReport(text string) ParsedReport {
 		}
 	}
 	return pr
+}
+
+// DecisionLine — рішення організації (decisions.yaml), застосоване під час збирання.
+type DecisionLine struct{ File, Rule, Status, Reason, By, At string }
+
+var (
+	parsedLineRe = regexp.MustCompile(`(?m)^Rules parsed from the sources: (\d+) = kept (\d+) \+ dropped (\d+) \+ duplicates (\d+)$`)
+	filesLineRe  = regexp.MustCompile(`(?m)^(Files: \d+, rules kept: )(\d+)(,.*)$`)
+)
+
+// AppendDecisions — розділ «Decisions (N)» у vendor-report.md і підсумок: розібрані = kept + dropped + duplicates +
+// decisions. Рішення по файлах, яких генератор не створює (напр. docscan-policy.yar), — окремо, поза підсумком.
+func AppendDecisions(report []byte, decs []DecisionLine, generated func(string) bool) ([]byte, error) {
+	if len(decs) == 0 {
+		return report, nil
+	}
+	text := string(report)
+	m := parsedLineRe.FindStringSubmatch(text)
+	if m == nil {
+		return nil, fmt.Errorf("vendor-report.md has no accounting line - regenerate the vendor rules")
+	}
+	var parsed, kept, dropped, dupes int
+	fmt.Sscan(m[1], &parsed)
+	fmt.Sscan(m[2], &kept)
+	fmt.Sscan(m[3], &dropped)
+	fmt.Sscan(m[4], &dupes)
+	var vend, other []DecisionLine
+	for _, d := range decs {
+		if generated(d.File) {
+			vend = append(vend, d)
+		} else {
+			other = append(other, d)
+		}
+	}
+	kept -= len(vend)
+	if kept < 0 || parsed != kept+dropped+dupes+len(vend) {
+		return nil, fmt.Errorf("rule accounting: parsed %d != kept %d + dropped %d + duplicates %d + decisions %d", parsed, kept, dropped, dupes, len(vend))
+	}
+	text = parsedLineRe.ReplaceAllString(text, fmt.Sprintf("Rules parsed from the sources: %d = kept %d + dropped %d + duplicates %d + decisions %d",
+		parsed, kept, dropped, dupes, len(vend)))
+	text = filesLineRe.ReplaceAllString(text, fmt.Sprintf("${1}%d${3}", kept))
+	var b strings.Builder
+	b.WriteString(strings.TrimRight(text, "\n"))
+	b.WriteString(fmt.Sprintf("\n\n## Decisions (%d)\n\n", len(vend)))
+	line := func(d DecisionLine) {
+		fmt.Fprintf(&b, "- %s: %s — %s — %s (%s, %s)\n", d.File, d.Rule, d.Status, d.Reason, d.By, d.At)
+	}
+	for _, d := range vend {
+		line(d)
+	}
+	if len(other) > 0 {
+		fmt.Fprintf(&b, "\n## Decisions outside the vendor rules (%d)\n\n", len(other))
+		for _, d := range other {
+			line(d)
+		}
+	}
+	return []byte(b.String()), nil
 }

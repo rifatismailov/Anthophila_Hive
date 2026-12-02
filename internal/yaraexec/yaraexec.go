@@ -13,8 +13,11 @@ package yaraexec
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,6 +100,7 @@ func (t Tools) run(bin, dir string, args ...string) (Result, error) {
 		}
 	}
 	cmd := exec.CommandContext(ctx, name, full...)
+	cmd.Env = secrets.ChildEnv() // сканер ШПЗ не бачить оточення Hive
 	cmd.Dir = dir
 	// stdout і stderr — окремо: stdout yara буферизований блоками, stderr — ні; в одному буфері рядок stderr
 	// вклинюється посеред рядка stdout на межі блоку, і рядок «правило шлях» губиться (знайдено на 4 539 файлах).
@@ -132,6 +136,7 @@ func (t Tools) RunYarac(dir string, args ...string) (Result, error) {
 // Info — що знайдено при перевірці.
 type Info struct {
 	Version string // yara -v
+	Binary  string // sha256 бінарника yara (перезібраний DocScan yara з тим самим -v — інший модуль docscan)
 }
 
 // Probe — це справді DocScan yara: є --critical-rules / --file-vars, yarac компілює import "docscan".
@@ -142,6 +147,10 @@ func (t Tools) Probe() (Info, error) {
 		return inf, fmt.Errorf("yara: %w", err)
 	}
 	inf.Version = strings.TrimSpace(r.Output)
+	if b, err := os.ReadFile(t.Yara); err == nil {
+		h := sha256.Sum256(b)
+		inf.Binary = hex.EncodeToString(h[:])
+	}
 	r, err = t.RunYara("", "--help")
 	if err != nil {
 		return inf, fmt.Errorf("yara --help: %w", err)
@@ -265,7 +274,11 @@ func SandboxKind() string {
 	return sandboxName
 }
 
-// sandboxed — команда в пісочниці: без мережі, запис лише в writable (і /dev/null).
+// Hidden — шляхи, яких сканер у пісочниці не бачить (сховище ключів, база Hive): зразок ШПЗ, що зламав би парсер,
+// не дочитається до секретів. Задає застосунок (hive.Open).
+var Hidden []string
+
+// sandboxed — команда в пісочниці: без мережі, запис лише в writable (і /dev/null), без доступу до Hidden.
 func sandboxed(writable, bin string, args []string) (string, []string, error) {
 	w, err := filepath.Abs(writable)
 	if err != nil {
@@ -279,10 +292,28 @@ func sandboxed(writable, bin string, args []string) (string, []string, error) {
 		q := strings.ReplaceAll(w, `"`, `\"`)
 		profile := `(version 1)(allow default)(deny network*)(deny file-write*)` +
 			`(allow file-write* (subpath "` + q + `") (literal "/dev/null") (literal "/dev/dtracehelper"))`
+		for _, h := range Hidden {
+			if r, err := filepath.EvalSymlinks(h); err == nil {
+				h = r
+			}
+			hq := strings.ReplaceAll(h, `"`, `\"`)
+			profile += `(deny file-read* (subpath "` + hq + `") (literal "` + hq + `"))`
+		}
 		return "sandbox-exec", append([]string{"-p", profile, bin}, args...), nil
 	case "bwrap":
-		return "bwrap", append([]string{"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--bind", w, w,
-			"--unshare-net", "--unshare-pid", "--die-with-parent", bin}, args...), nil
+		a := []string{"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--bind", w, w}
+		for _, h := range Hidden {
+			fi, err := os.Stat(h)
+			switch {
+			case err != nil:
+			case fi.IsDir():
+				a = append(a, "--tmpfs", h) // порожня тека замість сховища ключів
+			default:
+				a = append(a, "--ro-bind", "/dev/null", h)
+			}
+		}
+		a = append(a, "--unshare-all", "--new-session", "--die-with-parent", "--clearenv", "--cap-drop", "ALL", bin)
+		return "bwrap", append(a, args...), nil
 	}
 	return "", nil, fmt.Errorf("no OS sandbox (sandbox-exec / bwrap) to run yara over the lab sets")
 }

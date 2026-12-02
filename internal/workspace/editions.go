@@ -15,6 +15,8 @@ type Edition struct {
 	Critical    bool   `yaml:"critical"` // правила критичної інформації (critical/)
 	White       bool   `yaml:"white"`    // білий список
 	Black       bool   `yaml:"black"`    // чорний список
+	// NoPolicy — без docscan-policy.yar (лише вендорні правила; docscan-index.yar підключає тільки file-index.yar)
+	NoPolicy bool `yaml:"no_policy,omitempty"`
 }
 
 // Sensitive — що в редакції є даними організації (для публічної цілі — лише з явним підтвердженням).
@@ -41,6 +43,9 @@ func (e Edition) Variant() string {
 		return ""
 	}
 	v := "rules"
+	if e.NoPolicy {
+		v += "-policy"
+	}
 	if e.Own {
 		v += "+own"
 	}
@@ -60,6 +65,9 @@ func (e Edition) Contents() string {
 		s += x
 	}
 	if e.Rules {
+		if !e.NoPolicy {
+			add("policy DocScan")
+		}
 		add("правила виявлення джерел")
 		if e.Own {
 			add("власні правила")
@@ -91,8 +99,8 @@ func DefaultEditions() []Edition {
 			Description: "Правила виявлення ШПЗ (джерела і власні) і чорний список; без пошуку критичної інформації в документах."},
 		{ID: "nocrit", Title: "Лише виявлення ШПЗ", Rules: true, Own: true,
 			Description: "Правила виявлення ШПЗ (джерела і власні), без критичних правил і без списків."},
-		{ID: "vendor", Title: "Лише правила джерел", Rules: true,
-			Description: "Тільки правила виявлення з відкритих джерел (signature-base, YARA-Forge тощо) з рішеннями організації; нічого власного."},
+		{ID: "vendor", Title: "Лише правила джерел", Rules: true, NoPolicy: true,
+			Description: "Тільки вендорні правила виявлення з відкритих джерел (signature-base, YARA-Forge тощо) з рішеннями організації: без policy DocScan (docscan-policy.yar) і без нічого власного; точка входу — file-index.yar (docscan-index.yar лише підключає його)."},
 		{ID: "lists", Title: "Лише списки", White: true, Black: true,
 			Description: "Тільки білий і чорний списки — для ПК, що беруть правила з іншого місця."},
 	}
@@ -133,7 +141,7 @@ func CheckEditions(es []Edition) error {
 		if !e.Rules && !e.White && !e.Black {
 			return fmt.Errorf("edition %s: neither rules nor lists", e.ID)
 		}
-		if !e.Rules && (e.Own || e.Critical) {
+		if !e.Rules && (e.Own || e.Critical || e.NoPolicy) {
 			return fmt.Errorf("edition %s: own / critical rules need the rules package", e.ID)
 		}
 	}

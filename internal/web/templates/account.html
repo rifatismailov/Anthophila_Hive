@@ -41,7 +41,7 @@
   <input type="password" name="password" required minlength="12" placeholder="тимчасовий пароль (12+)" autocomplete="new-password">
   <button>Додати</button></form></section>
 <section class="card"><h2>Журнал входів і керування</h2>
-<table>{{range .Audit}}<tr><td><small>{{.At}}</small></td><td>{{.Who}}</td><td>{{.Action}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table></section>
+<div class="scroll"><table><tr><th>коли</th><th>хто</th><th>дія</th><th>деталі</th></tr>{{range .Audit}}<tr><td class="nw"><small>{{.At}}</small></td><td>{{.Who}}</td><td class="nw">{{.Action}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table></div></section>
 {{end}}
 {{template "foot" .}}{{end}}
 
@@ -86,19 +86,34 @@
 <li>потім у цілі публікації (<a href="/">огляд</a> → PUBLISH TARGETS) цей токен обирається зі списку «токен запису».</li></ul>
 <p class="hint">Ключі підпису правил і списків теж можна тримати тут: огляд → «Новий ключ» → де зберігати <code>hive:…</code>.</p></section>
 {{else}}
-<table><tr><th>секрет</th><th>вид</th><th>публічна частина</th><th>створено</th><th></th></tr>
-{{range .Entries}}<tr><td><code>hive:{{.Name}}</code></td><td>{{.Kind}}</td><td>{{if .Public}}<small>{{keyid .Public}} {{.Public}}</small>{{end}}</td><td><small>{{.Created}} {{.By}}</small></td>
+<table><tr><th>секрет</th><th>для чого</th><th>щоденні задачі</th><th>створено</th><th></th></tr>
+{{range .Entries}}<tr><td><code>hive:{{.Name}}</code><br><small>{{.Kind}}{{if .Public}} · {{keyid .Public}}{{end}}</small></td><td>{{.Note}}</td>
+<td>{{if .Auto}}<span class="ok">дозволено</span>{{if $p.Can.admin}}<form method="post" action="/keys/deny">{{template "hidden" $p}}<input type="hidden" name="name" value="{{.Name}}"><button class="small">заборонити</button></form>{{end}}
+{{else}}—{{if $p.Can.admin}}<form method="post" action="/keys/allow" class="row">{{template "hidden" $p}}<input type="hidden" name="name" value="{{.Name}}">
+<input type="password" name="keystore_password" required placeholder="пароль сховища" size="14"><button class="small">дозволити</button></form>{{end}}{{end}}</td>
+<td><small>{{.Created}} {{.By}}</small></td>
 <td>{{if $p.Can.admin}}<form method="post" action="/keys/delete" class="row">{{template "hidden" $p}}<input type="hidden" name="name" value="{{.Name}}">
-<input type="password" name="keystore_password" required placeholder="пароль сховища"><button class="small">прибрати</button></form>{{end}}</td></tr>{{else}}<tr><td colspan="5">порожньо</td></tr>{{end}}</table>
+<input type="password" name="keystore_password" required placeholder="пароль сховища" size="14"><button class="small">прибрати</button></form>{{end}}</td></tr>{{else}}<tr><td colspan="5">порожньо</td></tr>{{end}}</table>
+<p class="hint">«Щоденні задачі» (стрічки за розкладом) беруть дозволений секрет без пароля сховища — і після перезапуску Hive. Дозвіл дає адміністратор
+паролем сховища, один раз; копія такого секрету захищена ключем сервера в теці даних Hive (як змінна середовища контейнера).</p>
 <p class="hint">Ключ підпису простору створюється на сторінці огляду простору (посилання <code>hive:…</code>).</p>
 {{if $p.Can.admin}}
-<section class="card"><h2>Токен (git push, релізи, читання дзеркала)</h2>
+<section class="card"><h2>Додати ключ / токен</h2>
 <form method="post" action="/keys/token" class="stack">{{template "hidden" $p}}
-  <label>Назва <input name="name" required pattern="[a-z0-9][a-z0-9._-]{0,63}" placeholder="forgejo-push"></label>
-  <label>Токен <input type="password" name="value" required autocomplete="off"></label>
-  <label><input type="checkbox" name="replace"> замінити наявний</label>
+  <label>Назва <input name="name" required pattern="[a-z0-9][a-z0-9._-]{0,63}" placeholder="abuse_ch"></label>
+  <label>Значення <input type="password" name="value" required autocomplete="off"></label>
+  <label>Для чого <select name="use">
+    <option value="abuse.ch">abuse.ch — стрічки відомого ШПЗ{{with $p.WS}} ({{.Cfg.Name}}){{end}}</option>
+    {{with $p.WS}}{{range .Cfg.Targets}}{{if or (eq .Kind "folder") (eq .Kind "editions-folder") (eq .Kind "lists-folder")}}<option value="read:{{.ID}}">токен читання дзеркала {{.ID}} (ПК: /mirror/{{.ID}}/…)</option>{{end}}{{end}}{{end}}
+    {{with $p.WS}}{{range .Cfg.Targets}}<option value="target:{{.ID}}">запис у ціль {{.ID}} ({{.Kind}}{{if .Repo}}: {{.Repo}}{{end}})</option>{{end}}{{end}}
+    <option value="">інше (без прив'язки)</option></select></label>
+  <label>Примітка <input name="note" placeholder="необов'язково: хто видав, до коли дійсний"></label>
+  <label><input type="checkbox" name="auto" checked> дозволити щоденним задачам (без пароля, і після перезапуску Hive)</label>
+  <label><input type="checkbox" name="replace"> замінити наявний з такою назвою</label>
   <label>Пароль сховища <input type="password" name="keystore_password" required autocomplete="off"></label>
-  <button>Зберегти</button></form></section>
+  <button class="primary">Зберегти</button></form>
+<p class="hint">Один крок: ключ зберігається в сховищі, прив'язується (abuse.ch — до стрічок простору; ціль — як її токен запису) і, якщо позначено,
+стає доступним розкладу. Більше нічого робити не треба.</p></section>
 <section class="card"><h2>Змінити пароль сховища</h2>
 <form method="post" action="/keys/rekey" class="stack">{{template "hidden" $p}}
   <label>Поточний <input type="password" name="keystore_password" required autocomplete="off"></label>

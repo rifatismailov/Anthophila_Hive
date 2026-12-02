@@ -1,0 +1,262 @@
+<!--
+  Anthophila Hive — правила алертів (Wazuh 4.x). Менеджер: /var/ossec/etc/rules/anthophila-hive_rules.xml.
+  ID 100500–100599 (діапазон власних правил). Рівні: 3 — для журналу, 5–7 — увага, 8–10 — розібратися, 12+ — негайно.
+  Перевірка: /var/ossec/bin/wazuh-logtest і вставити рядок з security.log (приклади — у кінці файлу).
+-->
+<group name="anthophila_hive,">
+
+  <!-- база: усі події Hive -->
+  <rule id="100500" level="0">
+    <decoded_as>anthophila-hive</decoded_as>
+    <field name="hive_event">\.+</field>
+    <description>Anthophila Hive: $(hive_event)</description>
+  </rule>
+
+  <!-- ========== вхід ========== -->
+  <rule id="100510" level="3">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^auth.login$</field>
+    <description>Hive: $(srcuser) увійшов з $(srcip)</description>
+    <group>authentication_success,pci_dss_10.2.5,gdpr_IV_32.2,</group>
+  </rule>
+
+  <rule id="100511" level="5">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^auth.login_failed$</field>
+    <description>Hive: невдалий вхід «$(srcuser)» з $(srcip)</description>
+    <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,gdpr_IV_32.2,</group>
+  </rule>
+
+  <rule id="100512" level="10" frequency="6" timeframe="120">
+    <if_matched_sid>100511</if_matched_sid>
+    <same_srcip />
+    <description>Hive: підбір пароля — 6+ невдалих входів за 2 хв з $(srcip)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,pci_dss_11.4,pci_dss_10.2.4,gdpr_IV_32.2,</group>
+  </rule>
+
+  <rule id="100513" level="10">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^auth.locked$|^auth.ip_blocked$</field>
+    <description>Hive: блокування входу ($(hive_event)) — $(srcuser) $(srcip)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,pci_dss_10.2.4,</group>
+  </rule>
+
+  <rule id="100514" level="8">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^auth.csrf_failed$</field>
+    <description>Hive: дія з чужим токеном форми (CSRF?) — $(srcuser) $(srcip) $(url)</description>
+    <group>web,attack,</group>
+  </rule>
+
+  <rule id="100515" level="6">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^auth.forbidden$</field>
+    <description>Hive: дія без прав — $(srcuser) $(url) ($(detail))</description>
+    <group>access_denied,</group>
+  </rule>
+
+  <rule id="100516" level="10" frequency="5" timeframe="300">
+    <if_matched_sid>100515</if_matched_sid>
+    <same_field>srcuser</same_field>
+    <description>Hive: $(srcuser) повторно пробує дії без прав</description>
+    <mitre><id>T1078</id></mitre>
+    <group>access_denied,</group>
+  </rule>
+
+  <!-- ========== користувачі ========== -->
+  <rule id="100520" level="8">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^user.created$</field>
+    <description>Hive: створено користувача — $(detail) (зробив $(srcuser))</description>
+    <mitre><id>T1136</id></mitre>
+    <group>adduser,account_changed,pci_dss_8.1.2,pci_dss_10.2.5,</group>
+  </rule>
+
+  <rule id="100521" level="10">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^user.role_changed$</field>
+    <field name="detail">admin|publisher</field>
+    <description>Hive: надано високу роль — $(detail) (зробив $(srcuser))</description>
+    <mitre><id>T1098</id></mitre>
+    <group>account_changed,pci_dss_10.2.5,</group>
+  </rule>
+
+  <rule id="100522" level="8">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^user.role_changed$|^user.disabled$|^user.enabled$|^user.password_reset$</field>
+    <description>Hive: обліковий запис — $(hive_event) $(detail) (зробив $(srcuser))</description>
+    <mitre><id>T1098</id></mitre>
+    <group>account_changed,pci_dss_8.1.2,</group>
+  </rule>
+
+  <rule id="100523" level="10">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^user.totp_disabled$</field>
+    <description>Hive: вимкнено другий фактор (TOTP) — $(srcuser)</description>
+    <group>account_changed,</group>
+  </rule>
+
+  <rule id="100524" level="3">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^user.password_changed$|^user.totp_enabled$|^auth.logout$</field>
+    <description>Hive: $(srcuser) — $(hive_event)</description>
+  </rule>
+
+  <!-- ========== ключі й секрети ========== -->
+  <rule id="100530" level="10">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^keystore.changed$|^key.created$</field>
+    <description>Hive: сховище ключів / ключ підпису — $(detail) (зробив $(srcuser))</description>
+    <group>config_changed,pci_dss_10.2.5,</group>
+  </rule>
+
+  <rule id="100531" level="8">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^secret.changed$</field>
+    <description>Hive: секрет — $(detail) (зробив $(srcuser))</description>
+    <group>config_changed,</group>
+  </rule>
+
+  <rule id="100532" level="8">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^keystore.unlock_failed$</field>
+    <description>Hive: неправильний пароль сховища ключів — $(srcuser) $(srcip)</description>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <rule id="100533" level="12" frequency="4" timeframe="600">
+    <if_matched_sid>100532</if_matched_sid>
+    <same_field>srcuser</same_field>
+    <description>Hive: підбір пароля сховища ключів — $(srcuser)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <!-- ========== дзеркало для ПК ========== -->
+  <rule id="100540" level="5">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^mirror.denied$</field>
+    <description>Hive: дзеркало — доступ без правильного токена з $(srcip) ($(detail))</description>
+    <group>access_denied,web,</group>
+  </rule>
+
+  <rule id="100541" level="10" frequency="10" timeframe="120">
+    <if_matched_sid>100540</if_matched_sid>
+    <same_srcip />
+    <description>Hive: дзеркало — підбір токена з $(srcip)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>access_denied,attack,</group>
+  </rule>
+
+  <rule id="100542" level="12">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^mirror.blocked$</field>
+    <description>Hive: дзеркало заблокувало $(srcip) — 20 неправильних токенів за 10 хв</description>
+    <mitre><id>T1110</id></mitre>
+    <group>attack,</group>
+  </rule>
+
+  <rule id="100543" level="3">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^mirror.not_found$</field>
+    <description>Hive: дзеркало — невідома ціль $(target) з $(srcip)</description>
+  </rule>
+
+  <rule id="100544" level="8" frequency="15" timeframe="120">
+    <if_matched_sid>100543</if_matched_sid>
+    <same_srcip />
+    <description>Hive: дзеркало — перебір адрес з $(srcip) (сканування?)</description>
+    <mitre><id>T1595</id></mitre>
+    <group>recon,web,</group>
+  </rule>
+
+  <rule id="100545" level="12">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^mirror.unhealthy$</field>
+    <description>Hive: дзеркало $(target) НЕ ПРАЦЮЄ — $(detail). ПК не отримають оновлень</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <rule id="100546" level="3">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^mirror.recovered$</field>
+    <description>Hive: дзеркало $(target) знову працює</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <!-- ========== сервіс ========== -->
+  <rule id="100550" level="5">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^service.start$</field>
+    <description>Hive: сервіс запущено на $(hive_host)</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <rule id="100551" level="7">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^service.stop$</field>
+    <description>Hive: сервіс зупинено на $(hive_host) ($(detail))</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <rule id="100552" level="12">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^service.failed$</field>
+    <description>Hive: сервіс упав на $(hive_host) — $(detail)</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <!-- ========== конфігурація й публікації ========== -->
+  <rule id="100560" level="8">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^target.changed$|^workspace.created$|^publish.public_allowed$</field>
+    <description>Hive: $(hive_event) — $(detail) (зробив $(srcuser), простір $(workspace))</description>
+    <group>config_changed,</group>
+  </rule>
+
+  <rule id="100561" level="8">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^publish$|^feeds$</field>
+    <field name="outcome">^failure$</field>
+    <description>Hive: не опубліковано ($(hive_event)) — $(detail)</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <rule id="100562" level="5">
+    <if_sid>100500</if_sid>
+    <field name="hive_event">^lab.set_changed$</field>
+    <description>Hive: набір лабораторії змінено — $(detail) (зробив $(srcuser))</description>
+    <group>config_changed,</group>
+  </rule>
+
+  <rule id="100563" level="3">
+    <if_sid>100500</if_sid>
+    <field name="severity">^medium$|^high$|^critical$</field>
+    <description>Hive: $(hive_event) — $(detail)</description>
+  </rule>
+
+  <!-- ========== Hive не відповідає (перевірка агентом: hive-health.sh, вивід команди) ========== -->
+  <rule id="100580" level="12">
+    <if_sid>530</if_sid>
+    <match>^ossec: output: 'anthophila-hive-health': DOWN</match>
+    <description>Hive: HTTPS / дзеркало недоступне (подробиці — у виводі hive-health.sh)</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <rule id="100581" level="10">
+    <if_sid>530</if_sid>
+    <match>^ossec: output: 'anthophila-hive-health': DEGRADED</match>
+    <description>Hive відповідає, але дзеркало несправне (подробиці — подія mirror.unhealthy)</description>
+    <group>service_availability,</group>
+  </rule>
+
+</group>
+
+<!--
+  Приклади для wazuh-logtest:
+  Dec  2 10:15:01 hive-srv anthophila-hive: {"ts":"2026-12-02T10:15:01Z","hive_event":"auth.login_failed","severity":"medium","outcome":"failure","srcuser":"ivan","srcip":"10.20.0.15","hive_host":"hive-srv"}
+  Dec  2 10:16:00 hive-srv anthophila-hive: {"ts":"2026-12-02T10:16:00Z","hive_event":"user.created","severity":"high","outcome":"success","srcuser":"admin","detail":"add petro editor","hive_host":"hive-srv"}
+  Dec  2 10:17:00 hive-srv anthophila-hive: {"ts":"2026-12-02T10:17:00Z","hive_event":"mirror.unhealthy","severity":"critical","outcome":"failure","workspace":"org","target":"local","detail":"folder not readable: does not exist","hive_host":"hive-srv"}
+-->

@@ -1,13 +1,8 @@
 package vendor
 
 import (
-	"bytes"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/rifatismailov/Anthophila_Hive/internal/yaraexec"
 )
 
 func TestDecodeReplaceLikePython(t *testing.T) {
@@ -46,81 +41,6 @@ func TestSplitRulesAndTags(t *testing.T) {
 	}
 }
 
-// Паритет з Python-генератором: з тих самих закріплених джерел — ті самі файли байт у байт, що в yara-docscan-rules.
-// HIVE_VENDOR_DIR — теки джерел (як vendor-sources генератора); HIVE_RULES_REPO — чекаут yara-docscan-rules.
-func TestParityWithPython(t *testing.T) {
-	vdir, repo := os.Getenv("HIVE_VENDOR_DIR"), os.Getenv("HIVE_RULES_REPO")
-	if vdir == "" || repo == "" {
-		t.Skip("HIVE_VENDOR_DIR / HIVE_RULES_REPO are not set")
-	}
-	c, err := ImportPython(filepath.Join(repo, "tools", "build_vendor_rules.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	selText, _ := os.ReadFile(filepath.Join(repo, "tools", "vendor-selection.txt"))
-	sel, err := ParseSelection(string(selText))
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := Inputs{Sources: map[string]string{}, VBAPlaintext: filepath.Join(repo, "maldoc", "vba_plaintext.yar")}
-	for _, s := range c.Sources {
-		in.Sources[s.Name] = filepath.Join(vdir, s.Name)
-	}
-	out := t.TempDir()
-	rep, err := Build(c, sel, in, out, yaraexec.FromEnv())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("files %d, rules %d, dropped %d, duplicates %d, info %d, doc %d", rep.Files, rep.Rules, len(rep.Dropped), len(rep.Duplicates), len(rep.Info), len(rep.Doc))
-	// усе, що згенеровано, — байт у байт як у репозиторії
-	n, diff := 0, 0
-	filepath.Walk(out, func(p string, fi os.FileInfo, err error) error {
-		if err != nil || fi.IsDir() {
-			return err
-		}
-		rel, _ := filepath.Rel(out, p)
-		want, err := os.ReadFile(filepath.Join(repo, rel))
-		got, _ := os.ReadFile(p)
-		n++
-		if err != nil {
-			diff++
-			t.Errorf("extra %s", rel)
-		} else if !bytes.Equal(got, want) {
-			diff++
-			if diff <= 5 {
-				i := 0
-				for i < len(got) && i < len(want) && got[i] == want[i] {
-					i++
-				}
-				lo := i - 80
-				if lo < 0 {
-					lo = 0
-				}
-				t.Errorf("%s differs at byte %d:\n got  %q\n want %q", rel, i, got[lo:min(len(got), i+80)], want[lo:min(len(want), i+80)])
-			}
-		}
-		return nil
-	})
-	// і нічого не пропущено з того, що генерує Python
-	for _, d := range append([]string{"general", "maldoc"}, "file-index.yar", "tools/vendor-report.md") {
-		filepath.Walk(filepath.Join(repo, d), func(p string, fi os.FileInfo, err error) error {
-			if err != nil || fi.IsDir() {
-				return nil
-			}
-			rel, _ := filepath.Rel(repo, p)
-			if _, err := os.Stat(filepath.Join(out, rel)); err != nil {
-				diff++
-				t.Errorf("missing %s", rel)
-			}
-			return nil
-		})
-	}
-	if diff > 0 {
-		t.Fatalf("%d of %d files differ", diff, n)
-	}
-	t.Logf("%d files identical to %s", n, repo)
-}
-
 func TestParseReport(t *testing.T) {
 	text := "# Vendor rules — build report\n\nFiles: 3, rules kept: 10, dropped: 2, duplicates skipped: 1, renamed: 1, info: 1, doc: 1\n\n" +
 		"## Dropped (cannot fire on a Windows workstation / DROP list) (2)\n\n- sb/yara/a.yar: A — old: last change 2015\n- sb/yara/a.yar: B — ELF only\n\n" +
@@ -139,5 +59,14 @@ func TestParseReport(t *testing.T) {
 		if pr.Entries[i] != w {
 			t.Errorf("%d: %+v, want %+v", i, pr.Entries[i], w)
 		}
+	}
+}
+
+func TestShowPin(t *testing.T) {
+	if got := ShowPin("94a1c48d7ab499879287ff611dfe7f9c56376030"); got != "94a1c48d7ab4" {
+		t.Fatal(got)
+	}
+	if got := ShowPin("release:20261108"); got != "release:20261108" {
+		t.Fatal(got)
 	}
 }

@@ -13,23 +13,25 @@
   <div class="bignum">{{with .Releases}}{{(index . 0).Version}}{{else}}v—{{end}}</div>
 </div>
 <div class="stats">
-  <a class="stat" href="/library{{template "wsq" $p}}&kind=detection"><span>DETECTION RULES</span><b>{{index .Counts "detection"}}</b><i>у бібліотеці</i></a>
+  <a class="stat" href="/library{{template "wsq" $p}}&kind=detection"><span>DETECTION RULES</span><b>{{index .Counts "package"}}</b><i>у пакеті (у бібліотеці {{index .Counts "detection"}})</i></a>
   <a class="stat cyan" href="/library{{template "wsq" $p}}&kind=critical"><span>CRITICAL RULES</span><b>{{index .Counts "critical"}}</b><i>третій прохід</i></a>
-  <a class="stat" href="/own{{template "wsq" $p}}"><span>ORG RULES</span><b>{{index .Counts "org"}}</b><i>власні</i></a>
-  <a class="stat amber" href="/library{{template "wsq" $p}}"><span>DROPPED</span><b>{{index .Counts "dropped"}}</b><i>рішеннями людей</i></a>
+  <a class="stat" href="/own{{template "wsq" $p}}"><span>ORG RULES</span><b>{{index .Counts "own"}}</b><i>виявлення {{index .Counts "org"}} · policy {{index .Counts "policy"}} · критичні {{index .Counts "critical"}}</i></a>
+  <a class="stat amber" href="/library{{template "wsq" $p}}"><span>DROPPED</span><b>{{index .Counts "dropped"}}</b><i>рішеннями · ще {{index .Counts "generator"}} генератором</i></a>
   <a class="stat" href="/own{{template "wsq" $p}}"><span>TEST FILES</span><b>{{.Tests}}</b><i>у сховищі, не в git</i></a>
   <a class="stat {{with .Releases}}{{if eq (index . 0).Result "PASS"}}ok{{else if eq (index . 0).Result "FAIL"}}bad{{else}}amber{{end}}{{end}}" href="/releases{{template "wsq" $p}}"><span>LAST BUILD</span><b>{{with .Releases}}{{(index . 0).Result}}{{else}}—{{end}}</b><i>{{with .Releases}}{{(index . 0).Version}} · {{(index . 0).Status}}{{else}}ще не збирали{{end}}</i></a>
 </div>
 <div class="grid">
   <section class="card">
     <h2>SOURCES</h2>
-    {{range .Sources}}<div class="kv"><span>{{.ID}}</span><b><code>{{short .Commit}}</code></b></div><p class="hint">{{.URL}}</p>{{else}}<p class="warn">Немає джерела правил — <a href="/sources{{template "wsq" $p}}">додати</a>.</p>{{end}}
+    {{range .Sources}}{{if eq .Kind "workspace"}}<div class="kv"><span>база DocScan</span><b>у просторі</b></div><p class="hint">вендорні правила — <a href="/vendor{{template "wsq" $p}}">Правила джерел</a></p>{{else}}<div class="kv"><span>{{.ID}}</span><b><code>{{short .Commit}}</code></b></div><p class="hint">{{.URL}}</p>{{end}}{{else}}<p class="warn">Немає джерела правил — <a href="/vendor{{template "wsq" $p}}">додати</a>.</p>{{end}}
     <div class="kv"><span>політика</span><b>{{index .Counts "policy"}}</b></div>
   </section>
   <section class="card">
     <h2>SIGNING KEYS</h2>
-    <p>Правила: {{if $c.RulesKey.Public}}<b>{{keyid $c.RulesKey.Public}}</b> <small>{{$c.RulesKey.Secret}}</small>{{else}}<span class="warn">немає</span>{{end}}</p>
-    <p>Списки: {{if $c.ListsKey.Public}}<b>{{keyid $c.ListsKey.Public}}</b> <small>{{$c.ListsKey.Secret}}</small>{{else}}<span class="warn">немає</span>{{end}}</p>
+    <p>Правила: {{if $c.RulesKey.Public}}<b>{{keyid $c.RulesKey.Public}}</b> <small>{{$c.RulesKey.Secret}}</small><br><code class="copy">{{$c.RulesKey.Public}}</code>
+      <br><small>ПК: DocScan → Оновлення → Правила → «Ключі організації» (updater.json: extra_public_keys)</small>{{else}}<span class="warn">немає</span>{{end}}</p>
+    <p>Списки: {{if $c.ListsKey.Public}}<b>{{keyid $c.ListsKey.Public}}</b> <small>{{$c.ListsKey.Secret}}</small><br><code class="copy">{{$c.ListsKey.Public}}</code>
+      <br><small>ПК: DocScan → Оновлення → Списки → «Ключі списків» (updater.json: lists.public_keys)</small>{{else}}<span class="warn">немає</span>{{end}}</p>
     {{if $p.Can.admin}}<form method="post" action="/key/new" class="stack">
       {{template "hidden" $p}}
       <label>вид <select name="kind"><option value="rules">ключ правил</option><option value="lists">ключ списків</option></select></label>
@@ -92,7 +94,7 @@
   {{range .Pubs}}<p><small>{{ts .At}} {{.What}} {{.Version}} → {{.Target}}: {{.Result}}</small></p>{{end}}
 </section>
 <section class="card"><h2>ACTIVITY LOG</h2>
-  <table>{{range .Audit}}<tr><td><small>{{.At}}</small></td><td>{{.Who}}</td><td>{{.Action}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table>
+  <div class="scroll short"><table>{{range .Audit}}<tr><td class="nw"><small>{{.At}}</small></td><td>{{.Who}}</td><td>{{.Action}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table></div>
 </section>
 </div>
 {{end}}

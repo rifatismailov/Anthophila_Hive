@@ -321,7 +321,7 @@ func (r Runner) Run(tree, pkgSHA, version string, sets []Set, mode string) (*Pac
 		if err != nil {
 			return nil, fmt.Errorf("set %s: %w", s.ID, err)
 		}
-		key := fmt.Sprintf("%s-%s-%s-%s-%s.json", pkgSHA[:16], s.ID, fp[:16], mode, hash(inf.Version)[:8])
+		key := fmt.Sprintf("%s-%s-%s-%s-%s.json", pkgSHA[:16], s.ID, fp[:16], mode, hash(inf.Version + inf.Binary)[:8]) // той самий yara — той самий бінарник
 		cp := filepath.Join(r.Cache, key)
 		if b, err := os.ReadFile(cp); err == nil {
 			var sr SetResult
@@ -331,6 +331,10 @@ func (r Runner) Run(tree, pkgSHA, version string, sets []Set, mode string) (*Pac
 				r.say("%s %s: %s (cached)", version, s.ID, s.Kind)
 				continue
 			}
+		}
+		if (s.Kind == "malware" || s.Kind == "hostile") && yaraexec.SandboxKind() == "" && os.Getenv("HIVE_LAB_UNSANDBOXED") != "1" {
+			return nil, fmt.Errorf("set %s (%s): no OS sandbox here (bwrap / sandbox-exec) - malware is not scanned without one; "+
+				"in Docker allow bwrap (user namespaces) or run the lab elsewhere; HIVE_LAB_UNSANDBOXED=1 only if you accept the risk", s.ID, s.Kind)
 		}
 		r.say("%s %s: %d files (%s)…", version, s.ID, len(files), mode)
 		sr, err := r.runSet(s, files, yarc, critDir, work, mode)
@@ -379,7 +383,7 @@ func (r Runner) runSet(s Set, files []entry, yarc, critDir, work, mode string) (
 		for ri, root := range SetRoots(s) {
 			q := filepath.Join(work, fmt.Sprintf("%s-q%d.json", s.ID, ri))
 			os.Remove(q)
-			args := []string{"-w", "--file-vars", "-r", "-p", fmt.Sprint(threads)}
+			args := []string{"-w", "--file-vars", "-r", "-N", "-p", fmt.Sprint(threads)} // -N: не йти за посиланнями
 			if critDir != "" {
 				args = append(args, "--critical-rules="+critDir, "--critical-out="+q)
 			}

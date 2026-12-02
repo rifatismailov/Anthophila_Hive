@@ -3,6 +3,7 @@ package vendor
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"os/exec"
 	"sort"
 	"strings"
@@ -40,7 +41,9 @@ var DefaultLicenses = [][2]string{{"signature-base", "LICENSE"}, {"yara-rules-co
 
 // ImportPython — налаштування з build_vendor_rules.py (потрібен python3).
 func ImportPython(script string) (*Config, error) {
-	out, err := exec.Command("python3", "-I", "-c", dumpPy, script).Output()
+	cmd := exec.Command("python3", "-I", "-c", dumpPy, script)
+	cmd.Env = secrets.ChildEnv()
+	out, err := cmd.Output()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			return nil, fmt.Errorf("python3 %s: %s", script, strings.TrimSpace(string(ee.Stderr)))

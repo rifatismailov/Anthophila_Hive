@@ -1,39 +1,63 @@
-# Anthophila_Hive на сервері організації (docs/DEPLOY.md).
+# Anthophila_Hive на сервері організації (docs/DEPLOY.md). Ізольована мережа: ПК бачать лише HTTPS 443.
 #
-#   docker compose -f deploy/docker-compose.yml up -d --build
-#   docker compose -f deploy/docker-compose.yml exec hive hive user add --name admin --role admin
-#   docker compose -f deploy/docker-compose.yml exec hive hive keystore init
+#   1) docker compose -f deploy/docker-compose.yml build
+#   2) openssl rand -hex 32 > deploy/secrets/server.key && chmod 0400 deploy/secrets/server.key
+#   3) docker compose -f deploy/docker-compose.yml run --rm hive user add --name admin --role admin
+#      docker compose -f deploy/docker-compose.yml run --rm hive keystore init
+#   4) docker compose -f deploy/docker-compose.yml up -d
 services:
   hive:
     build:
       context: ..
       args:
-        YARA_DOCSCAN_REF: v1.0.7
+        YARA_DOCSCAN_REF: v1.0.9
     image: anthophila-hive:latest
     restart: unless-stopped
+    user: "10001:10001"
     ports:
-      - "8740:8740"
+      # лише HTTPS; замініть 0.0.0.0 на адресу сервера в мережі ПК, якщо їх кілька
+      - "0.0.0.0:443:8740"
     volumes:
       - hive-data:/data
-      # HTTPS: сертифікат організації (або HIVE_BEHIND_PROXY=1 за reverse proxy з HTTPS)
+      # сертифікат сервера (центр сертифікації організації; SAN = ім'я / IP сервера); власник root:10001, 0440
       - ./tls:/tls:ro
       # набори лабораторії за посиланням (чисті документи, зразки ШПЗ) — лише на читання
       - /srv/hive-sets:/sets:ro
+      # журнал безпеки для Wazuh (агент на хості читає /srv/hive/logs/security.log); власник 10001, 0750
+      - /srv/hive/logs:/logs
     environment:
       HIVE_TLS_CERT: /tls/cert.pem
       HIVE_TLS_KEY: /tls/key.pem
-      # HIVE_BEHIND_PROXY: "1"
-      # HIVE_SELF_SIGNED: "1"     # тимчасовий самопідписаний сертифікат, якщо /tls ще немає
-    # пісочниця bwrap для сканування наборів потребує просторів імен користувача; стандартний seccomp Docker їх
-    # забороняє — тоді Hive сканує без неї (контейнер, лише читання наборів, yara без прапорів лікування) і пише
-    # це в звіт лабораторії. Щоб увімкнути bwrap — профіль seccomp з дозволеними unshare/clone (docs/DEPLOY.md).
-    # security_opt:
-    #   - seccomp=./seccomp-bwrap.json
+      # ключ сервера для секретів «дозволених щоденним задачам» — поза томом даних: копія тому / резервна копія
+      # без нього їх не відкриє
+      HIVE_SERVER_KEY_FILE: /run/secrets/hive_server_key
+      # журнал безпеки (deploy/wazuh/, docs/DEPLOY.md розділ 8): файл для агента Wazuh і / або syslog на менеджер
+      HIVE_SECLOG: /logs/security.log
+      HIVE_SECLOG_HOST: hive
+      # HIVE_SYSLOG: tcp://wazuh-manager.example:514
+      # HIVE_SELF_SIGNED: "1"   # лише для перевірки: тимчасовий самопідписаний сертифікат, якщо /tls ще немає
+    secrets:
+      - hive_server_key
+    # Лабораторія: зразки ШПЗ скануються ЛИШЕ в пісочниці bwrap (без мережі, без ключів і бази Hive). Стандартний
+    # seccomp Docker не дає bwrap простори імен — тоді Hive відмовляється сканувати набори malware / hostile
+    # (чисті набори — сканує). Варіанти — docs/DEPLOY.md, розділ 6.
     read_only: true
     tmpfs:
-      - /tmp:size=2g,mode=1777
+      - /tmp:size=2g,mode=1777,nosuid,nodev
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    mem_limit: 6g
+    cpus: 4
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+secrets:
+  hive_server_key:
+    file: ./secrets/server.key
 volumes:
   hive-data:

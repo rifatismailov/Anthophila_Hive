@@ -9,6 +9,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/scrypt"
@@ -38,11 +40,13 @@ type sealed struct {
 	Public  string `json:"public,omitempty"` // для ключів — публічна частина (не секрет)
 	Created string `json:"created,omitempty"`
 	By      string `json:"by,omitempty"`
+	Note    string `json:"note,omitempty"` // для чого (для людей)
 }
 
 // Entry — секрет у сховищі (без значення).
 type Entry struct {
-	Name, Kind, Public, Created, By string
+	Name, Kind, Public, Created, By, Note string
+	Auto                                  bool // дозволено розкладу (без пароля сховища)
 }
 
 const (
@@ -176,6 +180,22 @@ func (k Keystore) Put(name, kind, public string, value, pass []byte, by string, 
 		return err
 	}
 	s.Kind, s.Public, s.Created, s.By = kind, public, time.Now().UTC().Format(time.RFC3339), by
+	if err := k.write(name, s); err != nil {
+		return err
+	}
+	if k.autoExists(name) { // уже дозволений розкладу — оновити й копію
+		return k.sealAuto(name, value)
+	}
+	return nil
+}
+
+// SetNote — «для чого» (для людей).
+func (k Keystore) SetNote(name, note string) error {
+	s, err := k.read(name)
+	if err != nil {
+		return err
+	}
+	s.Note = strings.TrimSpace(note)
 	return k.write(name, s)
 }
 
@@ -199,7 +219,7 @@ func (k Keystore) List() []Entry {
 			continue
 		}
 		if s, err := k.read(n); err == nil {
-			out = append(out, Entry{Name: n, Kind: s.Kind, Public: s.Public, Created: s.Created, By: s.By})
+			out = append(out, Entry{Name: n, Kind: s.Kind, Public: s.Public, Created: s.Created, By: s.By, Note: s.Note, Auto: k.autoExists(n)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -211,6 +231,7 @@ func (k Keystore) Delete(name string) error {
 	if !ksName.MatchString(name) || name == check {
 		return fmt.Errorf("secret name %q", name)
 	}
+	os.Remove(k.autoPath(name))
 	return os.Remove(k.path(name))
 }
 
@@ -241,11 +262,21 @@ func (k Keystore) Rekey(old, nw []byte) error {
 		if err != nil {
 			return err
 		}
-		ns.Kind, ns.Public, ns.Created, ns.By = s.Kind, s.Public, s.Created, s.By
+		ns.Kind, ns.Public, ns.Created, ns.By, ns.Note = s.Kind, s.Public, s.Created, s.By, s.Note
 		resealed[n] = ns
 	}
+	// спершу всі нові копії поруч (*.new), потім заміна: збій посередині не лишає сховище з двома паролями
 	for n, s := range resealed {
-		if err := k.write(n, s); err != nil {
+		b, _ := json.MarshalIndent(s, "", "  ")
+		if err := os.WriteFile(k.path(n)+".new", b, 0o600); err != nil {
+			for m := range resealed {
+				os.Remove(k.path(m) + ".new")
+			}
+			return err
+		}
+	}
+	for n := range resealed {
+		if err := os.Rename(k.path(n)+".new", k.path(n)); err != nil {
 			return err
 		}
 	}
@@ -257,3 +288,130 @@ var hiveStore *Keystore
 
 // UseKeystore — посилання hive:<назва> розв'язувати з k.
 func UseKeystore(k *Keystore) { hiveStore = k }
+
+// ---------------------------------------------------------------- дозвіл розкладу
+
+// Секрет, «дозволений розкладу», має другу копію (<назва>.auto), зашифровану ключем сервера (keys/.server-key,
+// 0600) — щоб щоденні задачі (стрічки) працювали й після перезапуску Hive без пароля сховища. Захист такої копії —
+// права доступу до теки даних (як у змінної середовища контейнера); дозволяє адміністратор паролем сховища, і лише
+// для потрібних секретів.
+
+const serverKey = ".server-key"
+
+func (k Keystore) autoPath(name string) string { return filepath.Join(k.Dir, name+".auto") }
+
+func (k Keystore) autoExists(name string) bool {
+	_, err := os.Stat(k.autoPath(name))
+	return err == nil
+}
+
+func (k Keystore) serverKey() ([]byte, error) {
+	// ключ сервера поза томом даних (Docker secret): тоді копії .auto на томі без нього не відкрити
+	if p := os.Getenv("HIVE_SERVER_KEY_FILE"); p != "" {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, fmt.Errorf("server key %s: %w", p, err)
+		}
+		b = []byte(strings.TrimSpace(string(b)))
+		if len(b) < 32 {
+			return nil, fmt.Errorf("server key %s: at least 32 bytes (e.g. openssl rand -hex 32)", p)
+		}
+		h := sha256.Sum256(b)
+		return h[:], nil
+	}
+	p := filepath.Join(k.Dir, serverKey)
+	b, err := os.ReadFile(p)
+	if err == nil && len(b) == 32 {
+		return b, nil
+	}
+	if err == nil {
+		return nil, fmt.Errorf("server key %s is damaged (%d bytes) - delete it and allow the schedule secrets again", p, len(b))
+	}
+	if !os.IsNotExist(err) {
+		return nil, err
+	}
+	if err := os.MkdirAll(k.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	b = make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if os.IsExist(err) {
+			return k.serverKey()
+		}
+		return nil, err
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return b, err
+}
+
+func (k Keystore) sealAuto(name string, value []byte) error {
+	key, err := k.serverKey()
+	if err != nil {
+		return err
+	}
+	blk, _ := aes.NewCipher(key)
+	gcm, _ := cipher.NewGCM(blk)
+	nonce := make([]byte, gcm.NonceSize())
+	rand.Read(nonce)
+	data := append(nonce, gcm.Seal(nil, nonce, value, []byte(name))...)
+	tmp := k.autoPath(name) + ".tmp"
+	if err := os.WriteFile(tmp, []byte(base64.StdEncoding.EncodeToString(data)), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, k.autoPath(name))
+}
+
+// Allow — дозволити розкладу секрет hive:<name> (підтвердження — пароль сховища).
+func (k Keystore) Allow(name string, pass []byte) error {
+	v, err := k.Open(name, pass)
+	if err != nil {
+		return err
+	}
+	defer Wipe(v)
+	return k.sealAuto(name, v)
+}
+
+// Deny — більше не дозволяти розкладу.
+func (k Keystore) Deny(name string) error {
+	if !ksName.MatchString(name) {
+		return fmt.Errorf("secret name %q", name)
+	}
+	err := os.Remove(k.autoPath(name))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}
+
+// OpenAuto — секрет, дозволений розкладу (false — не дозволено).
+func (k Keystore) OpenAuto(name string) ([]byte, bool, error) {
+	if !ksName.MatchString(name) || !k.autoExists(name) {
+		return nil, false, nil
+	}
+	b, err := os.ReadFile(k.autoPath(name))
+	if err != nil {
+		return nil, false, err
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
+	key, kerr := k.serverKey()
+	if err != nil || kerr != nil {
+		return nil, false, fmt.Errorf("hive:%s: the scheduled copy is damaged", name)
+	}
+	blk, _ := aes.NewCipher(key)
+	gcm, _ := cipher.NewGCM(blk)
+	if len(data) < gcm.NonceSize() {
+		return nil, false, fmt.Errorf("hive:%s: the scheduled copy is damaged", name)
+	}
+	v, err := gcm.Open(nil, data[:gcm.NonceSize()], data[gcm.NonceSize():], []byte(name))
+	if err != nil {
+		return nil, false, fmt.Errorf("hive:%s: the scheduled copy does not open (server key changed?) - allow it again", name)
+	}
+	return v, true, nil
+}

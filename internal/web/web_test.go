@@ -12,13 +12,17 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
+	"github.com/rifatismailov/Anthophila_Hive/internal/feeds"
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
+	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 	"github.com/rifatismailov/Anthophila_Hive/internal/yaraexec"
 )
@@ -361,7 +365,7 @@ func TestLabDupesSettingsPages(t *testing.T) {
 func TestVendorPageWithoutGenerator(t *testing.T) {
 	_, ts, _ := setup(t)
 	body := get(t, ts, "/vendor")
-	if !strings.Contains(body, "ще немає генератора") || strings.Contains(body, "template:") {
+	if !strings.Contains(body, "ще немає вендорних джерел") || strings.Contains(body, "template:") {
 		t.Fatalf("vendor page:\n%s", body)
 	}
 }
@@ -733,5 +737,212 @@ func TestTargetTokenFromKeystore(t *testing.T) {
 	}
 	if _, body, _ := postForm(t, s, ts, "/target/token", url.Values{"id": {"pollen"}, "token_other": {"nonsense"}}); !strings.Contains(body, "secret ref") {
 		t.Fatalf("bad ref accepted:\n%s", body)
+	}
+}
+
+// Стрічки: вікно YAML (адмін), ключ abuse.ch одним кроком (прив'язка + дозвіл розкладу), розклад.
+func TestFeedsWeb(t *testing.T) {
+	s, ts, _ := setup(t)
+	dead := "http://127.0.0.1:1"
+	s.app.FeedEndpoints = &feeds.Endpoints{MalwareBazaar: dead + "/{KEY}", ThreatFox: dead + "/{KEY}", URLhaus: dead, CIRCL: dead, YARAForge: dead}
+	if body := get(t, ts, "/feeds?ws=org"); !strings.Contains(body, "Стрічки відомого ШПЗ") || !strings.Contains(body, "auth_key: hive:abuse_ch") {
+		t.Fatalf("feeds page:\n%s", body)
+	}
+	yml := "enabled: true\nschedule: \"03:00\"\nauth_key: abuse_ch\nknown_good: true\ndays: 90\nexceptions:\n  " + strings.Repeat("ab", 32) + ": \"FP: our tool\"\n"
+	if code, body, _ := postForm(t, s, ts, "/feeds/save", url.Values{"yaml": {yml}}); code != http.StatusSeeOther {
+		t.Fatalf("save %d %s", code, body)
+	}
+	ws, _ := s.app.WS("org")
+	if f := ws.Cfg.Feeds; f == nil || !f.Enabled || f.Days != 90 || f.AuthKey != "hive:abuse_ch" || f.Exceptions[strings.Repeat("ab", 32)] != "FP: our tool" {
+		t.Fatalf("saved %+v", ws.Cfg.Feeds)
+	}
+	if _, body, _ := postForm(t, s, ts, "/feeds/save", url.Values{"yaml": {"enabled: true\nschedule: 25:00\nauth_key: x\n"}}); !strings.Contains(body, "HH:MM") {
+		t.Fatalf("bad schedule accepted:\n%s", body)
+	}
+	if _, body, _ := postForm(t, s, ts, "/feeds/save", url.Values{"yaml": {"enabled: true\nshedule: \"03:00\"\n"}}); !strings.Contains(body, "shedule") {
+		t.Fatalf("typo accepted:\n%s", body)
+	}
+	if body := get(t, ts, "/feeds?ws=org"); !strings.Contains(body, "немає в сховищі") {
+		t.Fatalf("missing key not shown:\n%s", body)
+	}
+	// розклад: ключа немає — запуск у журналі як помилка
+	today := time.Now().UTC() // запуск записується справжнім часом — «сьогодні» має збігатися
+	ran := s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 58, 0, 0, time.UTC))
+	if len(ran) != 1 {
+		t.Fatalf("scheduled runs %v", ran)
+	}
+	if run, _ := s.app.DB.FeedRunByID(ran[0]); run == nil || run.Trigger != "schedule" || run.Result == "ok" {
+		t.Fatalf("run %+v", run)
+	}
+	if again := s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 59, 0, 0, time.UTC)); len(again) != 0 {
+		t.Fatal("ran twice a day")
+	}
+	if body := get(t, ts, "/feeds/run/view?ws=org&id="+strconv.FormatInt(ran[0], 10)); !strings.Contains(body, "abuse.ch") {
+		t.Fatalf("run view:\n%s", body)
+	}
+	// «Запустити зараз» — у фоні, одразу сторінка прогресу; після завершення — посилання на журнал
+	code, _, loc := postForm(t, s, ts, "/feeds/run", url.Values{"dry": {"on"}})
+	if code != http.StatusSeeOther || !strings.Contains(loc, "/feeds/progress") {
+		t.Fatalf("run: %d %s", code, loc)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if j := s.currentJob("org"); j != nil && j.view().Done {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("background run did not finish")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if body := get(t, ts, "/feeds/progress?ws=org"); !strings.Contains(body, "Журнал запуску #") || !strings.Contains(body, "почато") {
+		t.Fatalf("progress page:\n%s", body)
+	}
+	// ключ одним кроком: сховище, прив'язка до стрічок, дозвіл розкладу
+	pass := "correct horse battery staple"
+	if err := s.app.Keys.Init([]byte(pass)); err != nil {
+		t.Fatal(err)
+	}
+	if code, body, _ := postForm(t, s, ts, "/keys/token", url.Values{"name": {"abuse_ch"}, "value": {"KEY-1"}, "use": {"abuse.ch"}, "auto": {"on"}, "keystore_password": {pass}}); code != http.StatusSeeOther {
+		t.Fatalf("token %d %s", code, body)
+	}
+	if body := get(t, ts, "/keys?ws=org"); !strings.Contains(body, "дозволено") || !strings.Contains(body, "abuse.ch Auth-Key") {
+		t.Fatalf("keys page:\n%s", body)
+	}
+	if body := get(t, ts, "/feeds?ws=org"); strings.Contains(body, "немає в сховищі") || strings.Contains(body, "не дозволено") {
+		t.Fatalf("key still not ready:\n%s", body)
+	}
+	if v, err := secrets.Get("hive:abuse_ch", nil); err != nil || string(v) != "KEY-1" {
+		t.Fatalf("schedule cannot open the key: %q %v", v, err)
+	}
+	if code, _, _ := postForm(t, s, ts, "/keys/deny", url.Values{"name": {"abuse_ch"}}); code != http.StatusSeeOther {
+		t.Fatal("deny")
+	}
+	if body := get(t, ts, "/feeds?ws=org"); !strings.Contains(body, "не дозволено") {
+		t.Fatalf("denied key not shown:\n%s", body)
+	}
+}
+
+// Дзеркало: лише з токеном читання цілі; ціль без токена не роздається; вихід за теку, приховані файли — ні.
+func TestMirror(t *testing.T) {
+	s, ts, d := setup(t)
+	share := filepath.Join(d, "share") // ціль share (folder) із setup
+	os.MkdirAll(filepath.Join(share, "full"), 0o755)
+	os.WriteFile(filepath.Join(share, "full", "rules-manifest.json"), []byte(`{"v":1}`), 0o644)
+	os.WriteFile(filepath.Join(share, "full", ".x.tmp"), []byte("tmp"), 0o644)
+	os.WriteFile(filepath.Join(d, "secret.txt"), []byte("no"), 0o644)
+	plain := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(p, auth string) (int, string) {
+		req, _ := http.NewRequest("GET", ts.URL+p, nil)
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		resp, err := plain.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	seclogFile := filepath.Join(d, "security.log")
+	if err := seclog.Setup(seclog.Config{File: seclogFile, Host: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	f := "/mirror/share/full/rules-manifest.json"
+	if c, _ := get(f, ""); c != 404 { // ціль без токена — закрита
+		t.Fatalf("no token on the target: %d", c)
+	}
+	t.Setenv("HIVE_TEST_MIRROR", "read-token-123")
+	ws, _ := s.app.WS("org")
+	if err := s.app.SetTargetPCsToken(ws, "share", "env:HIVE_TEST_MIRROR", "t"); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := get(f, ""); c != 401 {
+		t.Fatalf("without a token: %d", c)
+	}
+	if c, _ := get(f, "token wrong"); c != 401 {
+		t.Fatalf("wrong token: %d", c)
+	}
+	if c, b := get(f, "token read-token-123"); c != 200 || b != `{"v":1}` {
+		t.Fatalf("token: %d %q", c, b)
+	}
+	if c, _ := get(f, "Bearer read-token-123"); c != 200 {
+		t.Fatalf("bearer: %d", c)
+	}
+	req, _ := http.NewRequest("GET", ts.URL+"/mirror/share/full/", nil)
+	req.SetBasicAuth("pc", "read-token-123")
+	if resp, err := plain.Do(req); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("basic: %v", err)
+	}
+	if c, b := get("/mirror/", "token read-token-123"); c != 200 || !strings.Contains(b, "share/") {
+		t.Fatalf("index: %d %s", c, b)
+	}
+	if c, _ := get("/mirror/", ""); c != 401 {
+		t.Fatalf("index without a token: %d", c)
+	}
+	// посилання на теку поза ціллю — ні
+	os.Symlink(d, filepath.Join(share, "full", "out"))
+	if c, _ := get("/mirror/share/full/out/secret.txt", "token read-token-123"); c == 200 {
+		t.Fatal("followed a symlinked folder out of the target")
+	}
+	for _, p := range []string{"/mirror/share/../secret.txt", "/mirror/share/%2e%2e/secret.txt", "/mirror/share/full/.x.tmp", "/mirror/share/full/missing", "/mirror/share/../../secret.txt"} {
+		if c, _ := get(p, "token read-token-123"); c == 200 {
+			t.Fatalf("%s served", p)
+		}
+	}
+	// журнал безпеки: невдалі токени — події mirror.denied (сам токен — ніколи)
+	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"hive_event":"mirror.denied"`) || strings.Contains(string(lg), "read-token-123") || strings.Contains(string(lg), "wrong\"") {
+		t.Fatalf("security log: %s", lg)
+	}
+	// стан дзеркал: тека є і не порожня, токен читається -> /healthz 200; тека зникла -> mirror.unhealthy і 503
+	s.checkMirrors(time.Now())
+	if c, b := get("/healthz", ""); c != 200 || strings.TrimSpace(b) != "ok" {
+		t.Fatalf("healthz: %d %q", c, b)
+	}
+	os.Rename(share, share+".gone")
+	s.checkMirrors(time.Now())
+	if c, _ := get("/healthz", ""); c != 503 {
+		t.Fatalf("healthz with a broken mirror: %d", c)
+	}
+	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"hive_event":"mirror.unhealthy"`) {
+		t.Fatalf("no mirror.unhealthy: %s", lg)
+	}
+	os.Rename(share+".gone", share)
+	s.checkMirrors(time.Now())
+	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"hive_event":"mirror.recovered"`) {
+		t.Fatalf("no mirror.recovered: %s", lg)
+	}
+	// перебір токена: після 20 невдалих спроб — 429 навіть для правильного
+	for i := 0; i < 20; i++ {
+		get(f, "token wrong")
+	}
+	if c, _ := get(f, "token read-token-123"); c != http.StatusTooManyRequests {
+		t.Fatalf("after 20 wrong tokens: %d", c)
+	}
+}
+
+// Дії — лише POST (з роллю і CSRF): GET-запит на дію відхиляється, нічого не змінюється.
+func TestActionsNeedPOST(t *testing.T) {
+	s, ts, _ := setup(t)
+	users := func() int { l, _ := s.app.Auth.List(); return len(l) }
+	before := users()
+	for _, p := range []string{
+		"/users/add?name=evil&role=admin&password=evil-password-123",
+		"/users/role?name=admin&role=viewer",
+		"/keys/token?name=x&value=y&use=read:share",
+		"/keys/allow?name=x", "/lists/add?kind=white&path=C:%5Cx.exe", "/build", "/logout",
+	} {
+		resp, err := sessions[ts.URL].c.Get(ts.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Fatalf("GET %s: %d, want 405", p, resp.StatusCode)
+		}
+	}
+	if got := users(); got != before {
+		t.Fatalf("users %d -> %d", before, got)
 	}
 }

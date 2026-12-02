@@ -238,13 +238,23 @@ func (a *App) RunLab(w *workspace.WS, candidate, baseline, mode, who string, say
 	}
 	acc, _ := w.Accepted()
 	rep := lab.Compare(cpr, bpr, sets, acc, a.thresholds(w))
+	var g8 *lab.Gate
+	if v := a.verdicts(w); v != nil {
+		if say != nil {
+			say("G8: DocScan test range (check_verdicts.py)")
+		}
+		g := v.Gate(a.Tools.Yara, ctree, tmp)
+		g8 = &g
+		rep.Gates = append(rep.Gates, g)
+		rep.Finish()
+	}
 	run := &store.LabRun{WS: w.Cfg.Name, Candidate: clabel, CandSHA: csha, Baseline: blabel, BaseSHA: bsha, Mode: cpr.Mode,
 		Created: time.Now(), Result: rep.Result, By: who}
 	dir := a.labDir(w.Cfg.Name)
 	os.MkdirAll(dir, 0o700)
 	stamp := time.Now().UTC().Format("20060102-150405")
 	run.Report = filepath.Join(dir, stamp+"-"+candidate+".json")
-	if err := writeJSON(run.Report, labFile{Report: rep, Cand: cpr, Base: bpr, Sets: sets}); err != nil {
+	if err := writeJSON(run.Report, labFile{Report: rep, Cand: cpr, Base: bpr, Sets: sets, Verdicts: g8}); err != nil {
 		return nil, err
 	}
 	if run.ID, err = a.DB.AddLabRun(*run); err != nil {
@@ -260,6 +270,8 @@ type labFile struct {
 	Cand   *lab.PackageResult `json:"candidate"`
 	Base   *lab.PackageResult `json:"baseline,omitempty"`
 	Sets   []lab.Set          `json:"sets"`
+	// Verdicts — G8 (полігон DocScan): не перераховується з сирих результатів — зберігається як є
+	Verdicts *lab.Gate `json:"verdicts,omitempty"`
 }
 
 func writeJSON(p string, v any) error {
@@ -268,6 +280,18 @@ func writeJSON(p string, v any) error {
 		return err
 	}
 	return os.WriteFile(p, b, 0o600)
+}
+
+// verdicts — гейт G8, якщо задано полігон DocScan (lab.verdicts або HIVE_DOCSCAN_PROJECT) і є DocScan yara.
+func (a *App) verdicts(w *workspace.WS) *lab.Verdicts {
+	p := w.Cfg.Lab.Verdicts
+	if p == "" {
+		p = os.Getenv("HIVE_DOCSCAN_PROJECT")
+	}
+	if p == "" || !a.Tools.Configured() {
+		return nil
+	}
+	return &lab.Verdicts{Project: p, Cache: filepath.Join(a.Data, "lab", "cache")}
 }
 
 func (a *App) thresholds(w *workspace.WS) lab.Thresholds {
@@ -322,6 +346,10 @@ func (a *App) Accept(w *workspace.WS, id int64, key, reason, who string) (*LabRe
 		return nil, err
 	}
 	f.Report = lab.Compare(f.Cand, f.Base, f.Sets, acc, a.thresholds(w))
+	if f.Verdicts != nil {
+		f.Report.Gates = append(f.Report.Gates, *f.Verdicts)
+		f.Report.Finish()
+	}
 	if err := writeJSON(run.Report, f); err != nil {
 		return nil, err
 	}
@@ -393,35 +421,43 @@ func (a *App) Dupes(w *workspace.WS) ([]DupGroup, error) {
 
 // usedNames — назви правил, на які посилаються умови інших правил джерела (їх не можна відкидати).
 func (a *App) usedNames(w *workspace.WS) (map[string]bool, error) {
-	src, err := a.rulesTree(w)
-	if err != nil {
-		return nil, err
-	}
 	tmp, err := os.MkdirTemp("", "hive-used-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
-	if err := a.Cache.Extract(*src, tmp); err != nil {
+	wsTree, srcTree, _, err := a.snapshot(w, tmp)
+	if err != nil {
 		return nil, err
 	}
+	trees := []string{srcTree}
+	if out, _, err := a.vendorTree(wsTree, srcTree); err != nil {
+		return nil, err
+	} else if out != "" {
+		trees = append(trees, out) // вендорні правила генерує Hive
+	}
 	used := map[string]bool{}
-	err = filepath.Walk(tmp, func(p string, fi os.FileInfo, err error) error {
-		if err != nil || fi.IsDir() || !yaraparse.IsRulesFile(p) {
-			return err
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		for _, r := range yaraparse.Parse(string(b)).Rules {
-			for _, x := range yaraparse.ConditionWords(r) {
-				used[x] = true
+	for _, tree := range trees {
+		err = filepath.Walk(tree, func(p string, fi os.FileInfo, err error) error {
+			if err != nil || fi.IsDir() || !yaraparse.IsRulesFile(p) {
+				return err
 			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			for _, r := range yaraparse.Parse(string(b)).Rules {
+				for _, x := range yaraparse.ConditionWords(r) {
+					used[x] = true
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	})
-	return used, err
+	}
+	return used, nil
 }
 
 // KeepOne — у групі L0 / L1 лишити одне правило, решту правил джерела відкинути з причиною «duplicate of …».
@@ -728,7 +764,27 @@ func (a *App) AddToLabSet(id, name string, r io.Reader, who string) (*AddedFile,
 }
 
 // RemoveFromLabSet — прибрати доданий через веб файл (файли оригінальної теки набору не прибираються).
+// knownSet — id — справжній набір лабораторії (ніяких "../.." у шляхах теки набору).
+func (a *App) knownSet(id string) error {
+	if !workspace.ValidID(id) {
+		return fmt.Errorf("lab set id %q", id)
+	}
+	sets, err := a.DB.LabSets()
+	if err != nil {
+		return err
+	}
+	for _, s := range sets {
+		if s.ID == id {
+			return nil
+		}
+	}
+	return fmt.Errorf("no lab set %q", id)
+}
+
 func (a *App) RemoveFromLabSet(id, name, who string) error {
+	if err := a.knownSet(id); err != nil {
+		return err
+	}
 	name = filepath.Base(name)
 	p := filepath.Join(a.addedDir(id), name)
 	if _, err := os.Stat(p); err != nil || strings.HasPrefix(name, ".") {

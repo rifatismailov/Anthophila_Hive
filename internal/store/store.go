@@ -74,7 +74,9 @@ func Open(path string) (*DB, error) {
 	db.Exec(`ALTER TABLE rules ADD COLUMN idx_ver INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE releases ADD COLUMN built_by TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`CREATE TABLE IF NOT EXISTS approvals (ws TEXT NOT NULL, version TEXT NOT NULL, pkg_sha TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, note TEXT NOT NULL)`)
-	return &DB{db}, nil
+	d := &DB{db}
+	d.feedSchema()
+	return d, nil
 }
 
 // Rule — запис індексу правил.
@@ -279,8 +281,14 @@ func (d *DB) Publications(ws string) ([]Publication, error) {
 	return out, rows.Err()
 }
 
+// OnAudit — копія кожного запису журналу назовні (журнал безпеки для SIEM).
+var OnAudit func(ws, who, action, detail string)
+
 // Audit — запис журналу (лише додавання).
 func (d *DB) Audit(ws, who, action, detail string) {
+	if OnAudit != nil {
+		OnAudit(ws, who, action, detail)
+	}
 	d.Exec(`INSERT INTO audit VALUES (?,?,?,?,?)`, time.Now().UTC().Format(time.RFC3339), ws, who, action, detail)
 }
 

@@ -10,8 +10,10 @@ if [ "${1:-serve}" = "serve" ]; then
         # тимчасовий самопідписаний сертифікат (лише для першого запуску / перевірки)
         mkdir -p /data/tls
         if [ ! -f /data/tls/cert.pem ]; then
+            # SAN обов'язковий: клієнти на Go (DocScanUpdater) без нього сертифікат не приймуть
+            san="DNS:${HIVE_HOSTNAME:-anthophila-hive},DNS:localhost,IP:127.0.0.1${HIVE_IP:+,IP:$HIVE_IP}"
             openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=${HIVE_HOSTNAME:-anthophila-hive}" \
-                -keyout /data/tls/key.pem -out /data/tls/cert.pem >/dev/null 2>&1
+                -addext "subjectAltName=$san" -keyout /data/tls/key.pem -out /data/tls/cert.pem >/dev/null 2>&1
             chmod 0600 /data/tls/key.pem
         fi
         export HIVE_TLS_CERT=/data/tls/cert.pem HIVE_TLS_KEY=/data/tls/key.pem

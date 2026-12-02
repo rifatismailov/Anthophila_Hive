@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
+	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
@@ -55,8 +59,9 @@ type loginData struct {
 // login — GET: форма; POST: пароль (+ TOTP). Токен форми — у cookie до входу (подвійна відправка).
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	next := r.FormValue("next")
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
-		next = "/"
+	if u, err := url.Parse(next); err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(next, "/") ||
+		strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\t\r\n") {
+		next = "/" // лише свої сторінки (не /\evil, не //evil)
 	}
 	render := func(d loginData, e error) {
 		// один токен на браузер: якщо cookie вже є — та сама форма в усіх вкладках (інакше кожне відкриття
@@ -86,6 +91,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.lim.allow(s.clientIP(r), time.Now()) {
+		s.secEvent(r, "auth.ip_blocked", seclog.High, "failure", "too many login attempts from this address")
 		render(loginData{Next: next}, auth.ErrLocked)
 		return
 	}
@@ -99,6 +105,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("login: %s from %s: %v", name, s.clientIP(r), err)
 		s.app.DB.Audit("*", name, "login-failed", s.clientIP(r))
+		if errors.Is(err, auth.ErrLocked) {
+			seclog.Log(seclog.Event{Event: "auth.locked", Severity: seclog.High, Outcome: "failure", User: name, SrcIP: s.clientIP(r), Detail: "account locked after failed attempts"})
+		}
 		render(loginData{Next: next, Name: name}, err)
 		return
 	}
@@ -130,6 +139,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		s.app.Auth.EndSession(c.Value)
 	}
+	s.secEvent(r, "auth.logout", seclog.Info, "success", "")
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
@@ -291,11 +301,31 @@ func (s *Server) keysToken(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("the token is empty"))
 		return
 	}
-	if err := s.app.PutToken(r.FormValue("name"), []byte(v), who(r), r.FormValue("replace") == "on"); err != nil {
+	in := hive.TokenInput{Name: r.FormValue("name"), Value: []byte(v), Replace: r.FormValue("replace") == "on",
+		Note: r.FormValue("note"), Use: r.FormValue("use"), Auto: r.FormValue("auto") == "on"}
+	if in.Use != "" {
+		ws, err := s.wsOf(r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		in.WS = ws
+	}
+	if err := s.app.AddToken(in, who(r)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/keys", "токен збережено як hive:"+r.FormValue("name"))
+	msg := "збережено як hive:" + in.Name
+	switch {
+	case in.Use == "abuse.ch":
+		msg += "; стрічки простору беруть його (Стрічки)"
+	case strings.HasPrefix(in.Use, "target:"):
+		msg += "; токен запису цілі " + strings.TrimPrefix(in.Use, "target:")
+	}
+	if in.Auto {
+		msg += "; дозволено щоденним задачам"
+	}
+	s.back(w, r, "/keys", msg)
 }
 
 func (s *Server) keysRekey(w http.ResponseWriter, r *http.Request) {

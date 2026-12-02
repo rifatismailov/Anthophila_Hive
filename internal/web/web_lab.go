@@ -138,7 +138,7 @@ func (s *Server) labConfig(w http.ResponseWriter, r *http.Request) {
 	if ws == nil {
 		return
 	}
-	cfg := workspace.Lab{Sets: r.Form["sets"], Mode: r.FormValue("mode")}
+	cfg := workspace.Lab{Sets: r.Form["sets"], Mode: r.FormValue("mode"), Verdicts: strings.TrimSpace(r.FormValue("verdicts"))}
 	fmt.Sscan(r.FormValue("slower_yellow"), &cfg.SlowerYellow)
 	fmt.Sscan(r.FormValue("slower_red"), &cfg.SlowerRed)
 	if err := s.app.SetLabConfig(ws, cfg, who(r)); err != nil {

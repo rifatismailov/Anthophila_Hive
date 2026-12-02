@@ -50,7 +50,8 @@ type EditionsInput struct {
 	RulesKey, ListsKey string // публічні ключі (для README і перевірки)
 	Hive               string // версія Hive
 	Editions           []EditionFiles
-	PublicAck          bool // людина явно підтвердила публікацію даних організації в публічну ціль
+	PublicAck          bool              // людина явно підтвердила публікацію даних організації в публічну ціль
+	Root               map[string][]byte // додаткові файли в корені (status.json стрічок)
 }
 
 var rulesNames = []string{install.PackageName, install.BundleName, install.SigName, install.ManifestName}
@@ -163,6 +164,12 @@ func EditionsTree(t workspace.Target, in EditionsInput) (map[string][]byte, erro
 		return nil, err
 	}
 	files["README.md"] = b
+	for n, x := range in.Root {
+		if strings.ContainsAny(n, "/\\") || editionFiles[n] {
+			return nil, fmt.Errorf("root file %q not allowed", n)
+		}
+		files[n] = x
+	}
 	return files, nil
 }
 
@@ -237,6 +244,11 @@ func Editions(ws workspace.Config, t workspace.Target, in EditionsInput, cur map
 		}
 		if err := writeReplace(filepath.Join(t.Path, "README.md"), files["README.md"]); err != nil {
 			return nil, err
+		}
+		for n := range in.Root {
+			if err := writeReplace(filepath.Join(t.Path, n), files[n]); err != nil {
+				return nil, err
+			}
 		}
 		res.Location = t.Path
 		readBack = func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(t.Path, filepath.FromSlash(p))) }
@@ -328,7 +340,7 @@ func Editions(ws workspace.Config, t workspace.Target, in EditionsInput, cur map
 			if err != nil {
 				return res, err
 			}
-			if _, _, err := lists.VerifySigned(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind]); err != nil {
+			if _, _, err := lists.VerifySignedMax(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind], lists.Limit(ws.ListsMaxBytes())); err != nil {
 				return res, fmt.Errorf("edition %s: published %s does not pass the updater check: %w", ed.ID, l.File, err)
 			}
 		}

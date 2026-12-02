@@ -1,11 +1,13 @@
 // Package lists — білий і чорний списки організації (whitelist.json / blacklist.json).
 //
-// Перевірка — тим самим кодом, що на ПК (orglists.Parse, дослівна копія з DocScan). Підпис — так само, як
-// docscan-updater -SignList (updater/listsign.go: signList): Parse → новий serial → канонічний JSON
-// (MarshalIndent + "\n") → підпис саме цих байтів. Інакше на сервері лежатиме не те, що бачила людина.
+// Перевірка — тим самим кодом, що на ПК (orglists.Parse, дослівна копія з DocScan). Підпис — як
+// docscan-updater -SignList (updater/listsign.go: signList): Parse → новий serial → байти файлу → ed25519 саме цих
+// байтів (ПК перевіряють підпис над точними байтами). Байти — один запис на рядок, як encodeList у
+// docscan-updater -MergeFeed (diff версій — по записах; на ~15% менше, ніж MarshalIndent: більше хешів у межі).
 package lists
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -48,8 +50,15 @@ func Load(dir, kind string) (*orglists.List, error) {
 	return orglists.Parse(b, kind)
 }
 
-// Canonical — байти списку так, як їх підписує DocScan: Parse (нормалізація записів) → MarshalIndent + "\n".
+// Canonical — байти списку: Parse (нормалізація записів) → один запис на рядок (як encodeList у
+// docscan-updater -MergeFeed; diff двох версій показує саме змінені записи). ПК перевіряють підпис над точними
+// байтами файлу, тож розмітка байтів — справа того, хто підписує; межа — MaxSize.
 func Canonical(l *orglists.List, kind string) ([]byte, *orglists.List, error) {
+	return CanonicalMax(l, kind, MaxSize)
+}
+
+// CanonicalMax — Canonical з іншою межею розміру (Limit(workspace.lists_max_bytes)).
+func CanonicalMax(l *orglists.List, kind string, max int64) ([]byte, *orglists.List, error) {
 	raw, err := json.Marshal(l)
 	if err != nil {
 		return nil, nil, err
@@ -61,16 +70,64 @@ func Canonical(l *orglists.List, kind string) ([]byte, *orglists.List, error) {
 	if n.Entries == nil {
 		n.Entries = []orglists.Entry{}
 	}
-	data, err := json.MarshalIndent(n, "", "  ")
+	data, err := Encode(n)
 	if err != nil {
 		return nil, nil, err
 	}
-	data = append(data, '\n')
-	if len(data) > MaxSize {
-		return nil, nil, fmt.Errorf("%s: %d bytes, PCs take at most %d", FileName(kind), len(data), MaxSize)
+	if int64(len(data)) > max {
+		return nil, nil, fmt.Errorf("%s: %d bytes, PCs take at most %d", FileName(kind), len(data), max)
 	}
 	return data, n, nil
 }
+
+// Encode — один запис на рядок; байт у байт як encodeList у docscan-updater (cmd/updater/feed.go).
+func Encode(l *orglists.List) ([]byte, error) {
+	var b bytes.Buffer
+	head, err := json.Marshal(struct {
+		Schema      int    `json:"schema"`
+		Serial      int64  `json:"serial,omitempty"`
+		Description string `json:"description,omitempty"`
+	}{l.Schema, l.Serial, l.Description})
+	if err != nil {
+		return nil, err
+	}
+	b.Write(head[:len(head)-1])
+	b.WriteString(`,"entries":[` + "\n")
+	for i, e := range l.Entries {
+		eb, err := json.Marshal(e)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(eb)
+		if i < len(l.Entries)-1 {
+			b.WriteByte(',')
+		}
+		b.WriteByte('\n')
+	}
+	b.WriteString("]}\n")
+	return b.Bytes(), nil
+}
+
+// EntrySize — скільки байтів займе запис у файлі (з комою і переводом рядка).
+func EntrySize(e orglists.Entry) int {
+	b, _ := json.Marshal(e)
+	return len(b) + 2
+}
+
+// Limit — межа розміру списку для ПК: lists_max_bytes простору (0 — MaxSize, як у DocScan зараз; DocScan
+// збирається підняти до 64 МіБ — тоді lists_max_bytes підняти в hive.yaml).
+func Limit(configured int64) int64 {
+	if configured <= 0 {
+		return MaxSize
+	}
+	if configured > HardMax {
+		return HardMax
+	}
+	return configured
+}
+
+// HardMax — більшого Hive не підпише ніколи.
+const HardMax = 64 << 20
 
 // Save — робоча копія (непідписана, без зміни serial) у теці lists/ простору.
 func Save(dir, kind string, l *orglists.List) error {
@@ -82,11 +139,17 @@ func Save(dir, kind string, l *orglists.List) error {
 	return os.WriteFile(filepath.Join(dir, FileName(kind)), data, 0o644)
 }
 
+// maxSerial — найбільший можливий serial формату РРРРММДДггххсс.
+const maxSerial = 99991231235959
+
 // NextSerial — як signList: UTC РРРРММДДггххсс, але щонайменше на 1 більший за кожен з prev (опублікований на
 // цілі, у самому списку).
 func NextSerial(now time.Time, prev ...int64) int64 {
 	s, _ := strconv.ParseInt(now.UTC().Format("20060102150405"), 10, 64)
 	for _, p := range prev {
+		if p > maxSerial { // з цілі прийшло щось неймовірне (запис на ціль без ключа) — не переповнювати
+			continue
+		}
 		if s <= p {
 			s = p + 1
 		}
@@ -106,10 +169,15 @@ type Signed struct {
 // Sign — новий serial (більший за published і за serial списку), канонічні байти, підпис seed і самоперевірка
 // manifest.VerifySig публічним ключем pub (тим, що стоїть на ПК у lists.public_keys).
 func Sign(l *orglists.List, kind, seedB64, pub string, published int64, now time.Time) (*Signed, error) {
+	return SignMax(l, kind, seedB64, pub, published, now, MaxSize)
+}
+
+// SignMax — Sign з межею розміру max (Limit).
+func SignMax(l *orglists.List, kind, seedB64, pub string, published int64, now time.Time, max int64) (*Signed, error) {
 	c := *l
 	c.Entries = append([]orglists.Entry(nil), l.Entries...)
 	c.Serial = NextSerial(now, published, l.Serial)
-	data, n, err := Canonical(&c, kind)
+	data, n, err := CanonicalMax(&c, kind, max)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +201,12 @@ func Sign(l *orglists.List, kind, seedB64, pub string, published int64, now time
 
 // VerifySigned — те, що робить updater/lists.go: checkList: підпис ключем з keys, формат, serial > 0 і > prev.
 func VerifySigned(data, sig []byte, kind string, keys []string, prev int64) (*orglists.List, string, error) {
-	if len(data) > MaxSize || len(sig) > 4096 {
+	return VerifySignedMax(data, sig, kind, keys, prev, MaxSize)
+}
+
+// VerifySignedMax — VerifySigned з межею розміру max (Limit).
+func VerifySignedMax(data, sig []byte, kind string, keys []string, prev, max int64) (*orglists.List, string, error) {
+	if int64(len(data)) > max || len(sig) > 4096 {
 		return nil, "", fmt.Errorf("%s: larger than PCs take", FileName(kind))
 	}
 	kid, err := manifest.VerifySig(data, string(sig), keys)

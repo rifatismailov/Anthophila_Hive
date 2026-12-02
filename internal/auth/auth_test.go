@@ -122,3 +122,25 @@ func TestUsersLoginLockTOTPSessions(t *testing.T) {
 		t.Fatal("session survived a password change")
 	}
 }
+
+// Блокування: неправильний пароль під час блокування — звичайна помилка (не «заблоковано»: не видно, що запис
+// існує); правильний без TOTP — «заблоковано»; правильний + TOTP — вхід (чужі 5 помилок не тримають адміністратора).
+func TestLockNotDenialOfService(t *testing.T) {
+	s := open(t)
+	now := time.Now()
+	if err := s.Add("ivan", Viewer, "a long enough password"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		s.Login("ivan", "wrong", "", now)
+	}
+	if _, err := s.Login("ivan", "wrong again", "", now); err != ErrBadLogin {
+		t.Fatalf("wrong password while locked: %v", err)
+	}
+	if _, err := s.Login("ivan", "a long enough password", "", now); err != ErrLocked {
+		t.Fatalf("right password, no TOTP, while locked: %v", err)
+	}
+	if _, err := s.Login("nobody", "x", "", now); err != ErrBadLogin {
+		t.Fatalf("unknown user: %v", err)
+	}
+}

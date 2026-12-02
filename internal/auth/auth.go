@@ -360,12 +360,18 @@ func (s *Store) Login(name, password, code string, at time.Time) (*User, error) 
 		VerifyPassword(password, "$argon2id$v=19$m=65536,t=3,p=2$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA") // той самий час
 		return nil, ErrBadLogin
 	}
+	// блокування не перевіряється раніше за пароль: інакше будь-хто з мережі тримав би облікові записи
+	// заблокованими й дізнавався б, які існують; правильний пароль + TOTP пускає і під час блокування
+	isLocked := false
 	if t, err := time.Parse(time.RFC3339, locked); err == nil && at.Before(t) {
-		return nil, ErrLocked
+		isLocked = true
 	}
 	fail := func(e error) (*User, error) {
 		failed++
 		lock := ""
+		if isLocked {
+			lock = locked // помилка під час блокування його не знімає
+		}
 		if failed >= maxFailed {
 			lock, failed = at.Add(lockFor).UTC().Format(time.RFC3339), 0
 		}
@@ -384,6 +390,9 @@ func (s *Store) Login(name, password, code string, at time.Time) (*User, error) 
 			return fail(ErrBadLogin)
 		}
 		last = step
+	}
+	if isLocked && totp == "" {
+		return nil, ErrLocked // пароль правильний, але без другого фактора — чекати кінця блокування
 	}
 	s.DB.Exec(`UPDATE users SET failed=0, locked_until='', totp_last=?, last_login=? WHERE name=?`, last, at.UTC().Format(time.RFC3339), name)
 	return s.Get(name)

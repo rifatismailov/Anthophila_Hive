@@ -8,3 +8,4 @@ deploy/tls/
 *.key
 .env
 **/*_test.go
+deploy/secrets/

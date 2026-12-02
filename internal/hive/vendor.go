@@ -115,7 +115,7 @@ func (a *App) vendorTree(wsTree, srcTree string) (string, *vendor.Report, error)
 	}
 	gen := out + ".tmp"
 	os.RemoveAll(gen)
-	rep, err = vendor.Build(cfg, sel, vendor.Inputs{Sources: trees, VBAPlaintext: filepath.Join(srcTree, "maldoc", "vba_plaintext.yar")}, gen, a.Tools)
+	rep, err = vendor.Build(cfg, sel, vendor.Inputs{Sources: trees}, gen, a.Tools)
 	if err != nil {
 		os.RemoveAll(gen)
 		return "", nil, err
@@ -143,7 +143,12 @@ func (a *App) snapshot(w *workspace.WS, tmp string) (wsTree, srcTree string, src
 		return "", "", nil, err
 	}
 	srcTree = filepath.Join(tmp, "src")
-	return wsTree, srcTree, src, a.Cache.Extract(*src, srcTree)
+	if IsBase(*src) {
+		x := *src
+		x.Commit = head // база — частина простору
+		src = &x
+	}
+	return wsTree, srcTree, src, a.extractSource(*src, wsTree, srcTree)
 }
 
 // VendorRegenerate — згенерувати за поточними налаштуваннями, записати vendor/report.md (історія — у git простору),
@@ -162,7 +167,7 @@ func (a *App) VendorRegenerate(w *workspace.WS, why, who string) (*vendor.Report
 	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(filepath.Join(out, "tools", "vendor-report.md"))
+	b, err := os.ReadFile(filepath.Join(out, vendor.ReportName))
 	if err != nil {
 		return nil, err
 	}
@@ -462,4 +467,22 @@ func (a *App) RuleHistory(w *workspace.WS, rule string) ([]RuleHistoryLine, erro
 		out = append(out, l)
 	}
 	return out, nil
+}
+
+// VendorCandidates — кандидати в набір з закріплених джерел (для перевірки tools/fp_scan.ps1 на чистій Windows).
+func (a *App) VendorCandidates(w *workspace.WS, out string) (*vendor.Candidates, error) {
+	cfg, sel, err := w.Vendor()
+	if err != nil || cfg == nil {
+		return nil, fmt.Errorf("the vendor rules are not set up in this workspace")
+	}
+	tmp, err := os.MkdirTemp("", "hive-cand-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmp)
+	trees, err := a.vendorCache().Trees(cfg, tmp)
+	if err != nil {
+		return nil, err
+	}
+	return vendor.FindCandidates(sel, trees, out, a.Tools)
 }

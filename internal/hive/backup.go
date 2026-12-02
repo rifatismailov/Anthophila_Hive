@@ -85,6 +85,11 @@ func (a *App) Backup(dst string, withBlobs, withSets bool) (int, error) {
 				return err
 			}
 			rel, _ := filepath.Rel(a.Data, p)
+			// ключ сервера і копії «для щоденних задач» — ні: з ними копія відкривала б секрети без пароля сховища
+			// (після відновлення адміністратор дозволяє їх знову)
+			if d == "keys" && (filepath.Base(p) == ".server-key" || strings.HasSuffix(p, ".auto")) {
+				return nil
+			}
 			return add(p, rel)
 		})
 		if err != nil {

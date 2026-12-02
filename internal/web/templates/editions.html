@@ -13,12 +13,13 @@
 <form method="post" action="/editions/save">{{template "hidden" $p}}
 <input type="hidden" name="n" value="{{add (len .Editions) 1}}">
 <table class="editions">
-<tr><th>id</th><th>назва і опис</th><th>правила джерел</th><th>власні</th><th>критичні</th><th>білий</th><th>чорний</th><th>цілі</th><th>прибрати</th></tr>
+<tr><th>id</th><th>назва і опис</th><th>правила джерел</th><th>policy DocScan</th><th>власні</th><th>критичні</th><th>білий</th><th>чорний</th><th>цілі</th><th>прибрати</th></tr>
 {{$used := .Used}}{{range $i, $e := .Editions}}<tr>
 <td><input name="e{{$i}}_id" value="{{$e.ID}}" size="12" required pattern="[a-z0-9][a-z0-9._\-]{0,63}"></td>
-<td><input name="e{{$i}}_title" value="{{$e.Title}}" size="30" required><br>
-<textarea name="e{{$i}}_desc" rows="2" cols="44">{{$e.Description}}</textarea></td>
+<td class="desc"><input name="e{{$i}}_title" value="{{$e.Title}}" size="30" required><br>
+<textarea name="e{{$i}}_desc" rows="3" cols="44">{{$e.Description}}</textarea></td>
 <td><input type="checkbox" name="e{{$i}}_rules" {{if $e.Rules}}checked{{end}}></td>
+<td><input type="checkbox" name="e{{$i}}_policy" {{if not $e.NoPolicy}}checked{{end}}></td>
 <td><input type="checkbox" name="e{{$i}}_own" {{if $e.Own}}checked{{end}}></td>
 <td><input type="checkbox" name="e{{$i}}_critical" {{if $e.Critical}}checked{{end}}></td>
 <td><input type="checkbox" name="e{{$i}}_white" {{if $e.White}}checked{{end}}></td>
@@ -28,8 +29,8 @@
 </tr>{{end}}
 {{$n := len .Editions}}<tr class="new">
 <td><input name="e{{$n}}_id" size="12" placeholder="нова" pattern="[a-z0-9][a-z0-9._\-]{0,63}"></td>
-<td><input name="e{{$n}}_title" size="30" placeholder="Назва"><br><textarea name="e{{$n}}_desc" rows="2" cols="44" placeholder="Опис для README редакції"></textarea></td>
-<td><input type="checkbox" name="e{{$n}}_rules" checked></td><td><input type="checkbox" name="e{{$n}}_own"></td><td><input type="checkbox" name="e{{$n}}_critical"></td>
+<td class="desc"><input name="e{{$n}}_title" size="30" placeholder="Назва"><br><textarea name="e{{$n}}_desc" rows="3" cols="44" placeholder="Опис для README редакції"></textarea></td>
+<td><input type="checkbox" name="e{{$n}}_rules" checked></td><td><input type="checkbox" name="e{{$n}}_policy" checked></td><td><input type="checkbox" name="e{{$n}}_own"></td><td><input type="checkbox" name="e{{$n}}_critical"></td>
 <td><input type="checkbox" name="e{{$n}}_white"></td><td><input type="checkbox" name="e{{$n}}_black"></td><td></td><td></td>
 </tr>
 </table>
@@ -37,7 +38,8 @@
 </form>
 {{if and $p.Can.admin (not .Default)}}<form method="post" action="/editions/save" class="row">{{template "hidden" $p}}<input type="hidden" name="action" value="reset">
 <button class="small">Повернути набір за замовчуванням</button></form>{{end}}
-<p class="hint">«Власні» і «критичні» — лише разом з пакетом правил. Редакцію, яку називає ціль, не прибрати, поки ціль її називає.
+<p class="hint">«policy DocScan» — <code>docscan-policy.yar</code> (вердикти й знешкодження модуля docscan); без неї — лише вендорні правила.
+«Власні» і «критичні» — лише разом з пакетом правил. Редакцію, яку називає ціль, не прибрати, поки ціль її називає.
 Зміни діють з наступного збирання: уже зібрані релізи публікуються з тим складом, з яким їх зібрано.</p>
 </section>
 

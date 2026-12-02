@@ -333,7 +333,7 @@ func Lists(ws workspace.Config, t workspace.Target, signed []*lists.Signed, keys
 		if err != nil {
 			return res, err
 		}
-		if _, _, err := lists.VerifySigned(data, sig, s.Kind, keys, cur[s.Kind]); err != nil {
+		if _, _, err := lists.VerifySignedMax(data, sig, s.Kind, keys, cur[s.Kind], lists.Limit(ws.ListsMaxBytes())); err != nil {
 			return res, fmt.Errorf("published %s does not pass the updater check: %w", s.File, err)
 		}
 	}

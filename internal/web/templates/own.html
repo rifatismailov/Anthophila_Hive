@@ -6,6 +6,12 @@
   <a class="button" href="/own/edit?ws={{$ws}}&template=critical">+ Вид критичної інформації — правило</a>
   <a class="button" href="/own/edit?ws={{$ws}}&kind=org">+ Порожній файл виявлення</a>
 </p>
+{{if .Policy}}<section class="card"><h2>Policy DocScan <small>(base/docscan-policy.yar → docscan-policy.yar у пакеті)</small></h2>
+  <p><a href="/own/edit?ws={{$ws}}&kind=policy&name=docscan-policy.yar">docscan-policy.yar</a> — {{.PolicyRules}} правил</p>
+  <p class="hint">Перетворює факти модуля docscan на <code>findings</code>, вердикт (<code>meta.severity</code>) і знешкодження (<code>disarm</code>). Прив'язана до версії
+  модуля docscan у DocScan — змінюйте разом з ним. Йде в усі редакції, крім <code>vendor</code>. Після зміни — збирання і лабораторія (G8 «вердикти DocScan»
+  покаже, чи вердикти на полігоні DocScan лишилися як очікується).</p>
+</section>{{end}}
 <div class="grid">
 <section class="card"><h2>Виявлення <small>(rules/org → org/*.yar у пакеті)</small></h2>
   <ul>{{range .Org}}<li><a href="/own/edit?ws={{$ws}}&kind=org&name={{.}}">{{.}}</a></li>{{else}}<li>ще немає</li>{{end}}</ul>
@@ -21,7 +27,7 @@
 
 {{define "edit"}}{{template "head" .}}
 {{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}
-<h1>{{if .New}}Новий файл правил{{else}}{{.Kind}}/{{.Name}}{{end}}</h1>
+<h1>{{if .New}}Новий файл правил{{else if eq .Kind "policy"}}Policy DocScan: {{.Name}}{{else}}{{.Kind}}/{{.Name}}{{end}}</h1>
 {{if .Saved}}<p class="flash">Збережено й закомічено (компіляція DocScan пройшла).</p>{{end}}
 {{if .Findings}}<table class="findings">{{range .Findings}}<tr class="{{.Level}}"><td>{{if .Line}}рядок {{.Line}}{{end}}</td><td>{{.Level}}</td><td>{{.Text}}</td></tr>{{end}}</table>{{end}}
 <form method="post" action="/own/save" class="stack">
@@ -30,16 +36,18 @@
   <div class="row">
     <label>Вид <select name="kind" {{if not .New}}disabled{{end}}>
       <option value="org" {{if eq .Kind "org"}}selected{{end}}>виявлення (org/)</option>
-      <option value="critical" {{if eq .Kind "critical"}}selected{{end}}>критична інформація (critical/)</option></select></label>
+      <option value="critical" {{if eq .Kind "critical"}}selected{{end}}>критична інформація (critical/)</option>
+      {{if eq .Kind "policy"}}<option value="policy" selected>policy DocScan (base/)</option>{{end}}</select></label>
     {{if not .New}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}
     <label>Файл <input name="name" value="{{.Name}}" required pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,99}" placeholder="incident-2026-11.yar" {{if not .New}}readonly{{end}}></label>
   </div>
   <textarea name="text" rows="28" spellcheck="false">{{.Text}}</textarea>
   <div class="row"><button name="action" value="check">Перевірити (DocScan)</button><button name="action" value="save" class="primary">Перевірити й зберегти</button></div>
-  <p class="hint">{{if eq .Kind "critical"}}Критичні: текст нормалізований (малі літери, один пробіл); кирилична літера — 2 байти в кванторах; кирилиця в [...] заборонена — (д|d); \b з кирилицею не працює. Назви правил унікальні в усіх файлах critical/.{{else}}Усі правила виявлення компілюються разом з бібліотекою — назви мають бути унікальні. Доступні модулі DocScan: pe, math, docscan …; зовнішні змінні filename, filepath, extension, filetype, owner.{{end}}</p>
+  <p class="hint">{{if eq .Kind "policy"}}Policy модуля docscan: правила з <code>meta.severity</code> (HIGH / MEDIUM / INFO), <code>finding</code>, <code>text</code>, <code>disarm</code>; умови — на фактах модуля
+  <code>docscan.*</code>. Зміна policy змінює вердикти на всіх ПК — після збереження зберіть реліз і прогляньте G8 у лабораторії.{{else if eq .Kind "critical"}}Критичні: текст нормалізований (малі літери, один пробіл); кирилична літера — 2 байти в кванторах; кирилиця в [...] заборонена — (д|d); \b з кирилицею не працює. Назви правил унікальні в усіх файлах critical/.{{else}}Усі правила виявлення компілюються разом з бібліотекою — назви мають бути унікальні. Доступні модулі DocScan: pe, math, docscan …; зовнішні змінні filename, filepath, extension, filetype, owner.{{end}}</p>
 </form>
 
-{{if not .New}}
+{{if and (not .New) (ne .Kind "policy")}}
 <section class="card">
 <h2>Тестові файли</h2>
 <p class="hint">Зразок ШПЗ лише сканується, ніколи не запускається; зберігається без розширення, лише на читання, поза git.</p>

@@ -1,9 +1,9 @@
-// Package vendor — генератор вендорних правил DocScan: порт yara-docscan-rules/tools/build_vendor_rules.py на Go.
-//
-// Результат має бути БАЙТ У БАЙТ таким самим, як у Python-генератора (тест TestParityWithPython): general/,
-// maldoc/<джерело>/, file-index.yar, LICENSE-*, tools/vendor-report.md. Тому тут свідомо відтворено поведінку
-// Python: універсальні переноси рядків при читанні (\r\n, \r → \n), заміна невалідного UTF-8 як у
-// bytes.decode(errors="replace"), \s у регулярних виразах — набір пробільних символів Python.
+// Package vendor — генератор вендорних правил DocScan (колись — порт yara-docscan-rules/tools/build_vendor_rules.py;
+// тепер Hive — єдиний, хто їх формує). Кураторство — як у Python-генератора 1:1 (вибір файлів, DROP, OLD_YEAR,
+// платформа, ліцензії YARA-Forge, залежності, дублікати / RENAME, теги docscan_info / docscan_doc); свідомо відтворено
+// його читання тексту: універсальні переноси рядків (\r\n, \r → \n), заміна невалідного UTF-8 як у
+// bytes.decode(errors="replace"), \s у регулярних виразах — набір пробільних символів Python. Результат: general/,
+// maldoc/<джерело>/, file-index.yar, LICENSE-*, vendor-report.md.
 //
 // Налаштування (джерела з закріпленими комітами, DROP / INFO / RENAME, YARA-Forge) — дані в git простору
 // (vendor/config.yaml, vendor/selection.txt), а не код.
@@ -50,6 +50,7 @@ type Config struct {
 	Drop         []Drop            `yaml:"drop" json:"drop"`
 	Rename       []Rename          `yaml:"rename,omitempty" json:"rename"`
 	OldYear      int               `yaml:"old_year" json:"old_year"`
+	MinDocScan   string            `yaml:"min_docscan,omitempty" json:"min_docscan,omitempty"` // мінімальна версія DocScan (у vendor-report.md)
 	Info         []string          `yaml:"info" json:"info"`
 	InfoTag      string            `yaml:"info_tag" json:"info_tag"`
 	DocTag       string            `yaml:"doc_tag" json:"doc_tag"`

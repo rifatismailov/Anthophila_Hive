@@ -9,10 +9,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -57,9 +60,9 @@ func (r *Repo) RunInput(stdin []byte, args ...string) (string, error) {
 		full = append([]string{"-C", r.Dir}, args...)
 	}
 	// без збережених паролів і без запитів у терміналі
-	full = append([]string{"-c", "credential.helper=", "-c", "core.autocrlf=false"}, full...)
+	full = append([]string{"-c", "credential.helper=", "-c", "core.autocrlf=false", "-c", "protocol.ext.allow=never"}, full...)
 	cmd := exec.Command("git", full...)
-	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	env := secrets.ChildEnv("GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	var cleanup func()
 	if r.Auth != nil && r.Auth.Token != "" {
 		d, err := os.MkdirTemp("", "hive-askpass-")
@@ -156,18 +159,78 @@ func Mirror(url, dir string, auth *Auth) (*Repo, error) {
 	if _, err := os.Stat(filepath.Join(dir, "HEAD")); err != nil {
 		os.MkdirAll(filepath.Dir(dir), 0o755)
 		c := &Repo{Auth: auth}
-		if _, err := c.Run("clone", "-q", "--mirror", url, dir); err != nil {
+		if err := CheckURL(url); err != nil {
+			return nil, err
+		}
+		if _, err := c.Run("clone", "-q", "--mirror", "--", url, dir); err != nil {
 			return nil, err
 		}
 		return r, nil
 	}
-	if _, err := r.Run("remote", "set-url", "origin", url); err != nil {
+	if err := CheckURL(url); err != nil {
+		return nil, err
+	}
+	if _, err := r.Run("remote", "set-url", "--", "origin", url); err != nil {
 		return nil, err
 	}
 	if _, err := r.Run("fetch", "-q", "--prune", "--tags", "origin", "+refs/heads/*:refs/heads/*"); err != nil {
 		return nil, err
 	}
 	return r, nil
+}
+
+// CheckURL — адреса репозиторію, яку можна дати git: https / http / ssh / git@host:шлях або абсолютний шлях
+// (file://); без логіна й пароля в адресі (вони потрапили б у hive.yaml, журнали й помилки — токен лише через
+// сховище), без "-" на початку (git сприйняв би її як параметр, напр. --upload-pack=…), без ext::.
+func CheckURL(u string) error {
+	u = strings.TrimSpace(u)
+	switch {
+	case u == "":
+		return fmt.Errorf("empty repository address")
+	case strings.HasPrefix(u, "-"):
+		return fmt.Errorf("repository address %q must not start with '-'", u)
+	case strings.ContainsAny(u, " \t\r\n"):
+		return fmt.Errorf("repository address %q: no spaces or control characters", u)
+	case strings.Contains(u, "::"):
+		return fmt.Errorf("repository address %q: git remote helpers (x::) are not allowed", u)
+	}
+	if strings.HasPrefix(u, "/") || strings.HasPrefix(u, "file://") {
+		return nil
+	}
+	if m := scpLike.FindStringSubmatch(u); m != nil {
+		return nil // git@host:owner/repo.git (ключ SSH — не в адресі)
+	}
+	pu, err := url.Parse(u)
+	if err != nil {
+		return fmt.Errorf("repository address %q: %v", u, err)
+	}
+	switch pu.Scheme {
+	case "https", "http", "ssh":
+	default:
+		return fmt.Errorf("repository address %q: https://, ssh://, git@host: or an absolute path", u)
+	}
+	if pu.User != nil && (pu.Scheme != "ssh" || func() bool { _, has := pu.User.Password(); return has }()) {
+		return fmt.Errorf("repository address %q contains a user name / password - put the token into the keystore (Ключі) and choose it as the token", redactUser(pu))
+	}
+	return nil
+}
+
+var scpLike = regexp.MustCompile(`^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._/~-]+$`)
+
+func redactUser(u *url.URL) string {
+	c := *u
+	c.User = url.User("…")
+	return c.String()
+}
+
+var branchRe = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+
+// CheckBranch — ім'я гілки: без "-" на початку, без "..", лише безпечні символи.
+func CheckBranch(b string) error {
+	if !branchRe.MatchString(b) || strings.HasPrefix(b, "-") || strings.Contains(b, "..") || strings.HasPrefix(b, "/") || strings.HasSuffix(b, "/") {
+		return fmt.Errorf("branch %q: letters, digits, . _ / -; not starting with '-', no '..'", b)
+	}
+	return nil
 }
 
 // Resolve — повний коміт для ref (гілка, тег, скорочений коміт).
@@ -251,7 +314,13 @@ func (r *Repo) OrphanCommit(files map[string][]byte, msg string) (string, error)
 // --force-with-lease, щоб не затерти чужу публікацію, що відбулася між читанням і записом.
 func (r *Repo) ForcePushBranch(url, commit, branch, expected string) error {
 	lease := "--force-with-lease=refs/heads/" + branch + ":" + expected
-	_, err := r.Run("push", "-q", lease, url, commit+":refs/heads/"+branch)
+	if err := CheckURL(url); err != nil {
+		return err
+	}
+	if err := CheckBranch(branch); err != nil {
+		return err
+	}
+	_, err := r.Run("push", "-q", lease, "--", url, commit+":refs/heads/"+branch)
 	return PushHint(err)
 }
 
@@ -276,7 +345,13 @@ func PushHint(err error) error {
 
 // RemoteHead — коміт гілки на url ("" — гілки немає).
 func (r *Repo) RemoteHead(url, branch string) (string, error) {
-	s, err := r.Line("ls-remote", url, "refs/heads/"+branch)
+	if err := CheckURL(url); err != nil {
+		return "", err
+	}
+	if err := CheckBranch(branch); err != nil {
+		return "", err
+	}
+	s, err := r.Line("ls-remote", "--", url, "refs/heads/"+branch)
 	if err != nil || s == "" {
 		return "", err
 	}
@@ -285,7 +360,13 @@ func (r *Repo) RemoteHead(url, branch string) (string, error) {
 
 // FetchCommit — забрати коміт гілки з url у цей репозиторій (щоб прочитати його файли).
 func (r *Repo) FetchBranch(url, branch string) (string, error) {
-	if _, err := r.Run("fetch", "-q", url, "+refs/heads/"+branch+":refs/hive/remote/"+branch); err != nil {
+	if err := CheckURL(url); err != nil {
+		return "", err
+	}
+	if err := CheckBranch(branch); err != nil {
+		return "", err
+	}
+	if _, err := r.Run("fetch", "-q", "--", url, "+refs/heads/"+branch+":refs/hive/remote/"+branch); err != nil {
 		return "", err
 	}
 	return r.Line("rev-parse", "refs/hive/remote/"+branch)
@@ -360,6 +441,21 @@ func (r *Repo) OrphanTreeCommit(files map[string][]byte, msg string) (string, er
 }
 
 // Dirs — теки верхнього рівня коміту.
+// Files — усі файли коміту (шляхи з "/").
+func (r *Repo) Files(commit string) ([]string, error) {
+	s, err := r.Run("ls-tree", "-r", "--name-only", "-z", commit)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range strings.Split(s, "\x00") {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
 func (r *Repo) Dirs(commit string) ([]string, error) {
 	s, err := r.Run("ls-tree", "-d", "--name-only", commit)
 	if err != nil {
