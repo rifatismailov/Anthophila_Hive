@@ -209,8 +209,9 @@ fi
 # ------------------------------------------------------------------ 7. правила, перший реліз
 say "7/9 Вендорні правила і перший реліз"
 REL=""
-if hive vendor fetch --ws "$COMPANY" >/dev/null 2>"$OUT/vendor-fetch.log"; then
-  ok "вендорні джерела забрано"
+if hive vendor fetch --ws "$COMPANY" >/dev/null 2>"$OUT/vendor-fetch.log" &&
+   hive vendor regenerate --ws "$COMPANY" >/dev/null 2>>"$OUT/vendor-fetch.log"; then
+  ok "вендорні джерела забрано, правила згенеровано, бібліотеку проіндексовано"
 else
   warn "вендорні джерела не забрано (немає виходу на github.com?) — $OUT/vendor-fetch.log; потім: веб -> Правила джерел -> Завантажити джерела"
   BUILD=0

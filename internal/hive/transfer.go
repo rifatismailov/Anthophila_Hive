@@ -295,5 +295,9 @@ func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, err
 		return files, blobs, fmt.Errorf("after the import: %w", err)
 	}
 	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("workspace %s: %d files, %d test files, %d feed hashes", tc.From, files, blobs, feedHashes))
+	// власні й критичні правила — одразу в бібліотеку (вендорні — після «Завантажити джерела» / регенерації)
+	if err := a.ReindexOwn(w); err != nil {
+		return files, blobs, err
+	}
 	return files, blobs, nil
 }
