@@ -57,6 +57,40 @@ curl -k -u pc:TOKEN https://127.0.0.1/mirror/pcs/nocrit-black/rules-manifest.jso
 curl -k -u pc:TOKEN https://127.0.0.1/mirror/pcs/lists/                             # whitelist.json, blacklist.json, .sig
 ```
 
+## 3–4 одним скриптом (рекомендовано)
+
+Сертифікат і налаштування DocScan (розділи 3 і 4) робить один скрипт. Спершу на сервері Hive:
+
+```sh
+cd /opt/Anthophila_Hive && git pull
+sudo deploy/pc/make-pc-setup.sh --company fortuna
+```
+
+Він створить `/root/hive-install/fortuna-pc-setup.ps1`, у якому вже є сертифікат центру, адреса Hive, токен і
+обидва ключі. Нові установки (`install.sh`) створюють його самі.
+
+На ПК (DocScan уже встановлено), PowerShell від адміністратора:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File fortuna-pc-setup.ps1                        # редакція nocrit-black
+powershell -ExecutionPolicy Bypass -File fortuna-pc-setup.ps1 -Edition full          # з критичними правилами
+```
+
+Скрипт:
+1. імпортує сертифікат у `LocalMachine\Root`, якщо його там ще немає;
+2. перевіряє, що дзеркало відповідає з цим токеном;
+3. записує `updater.json` (попередній зберігається як `updater.json.bak`; старі ключі замінюються);
+4. перезапускає DocScanUpdater.
+
+Запускати можна повторно. Для всіх ПК — як стартовий скрипт комп'ютера в GPO або через SCCM / Wazuh.
+
+**Де зберігати.** Сертифікат центру публічний, тому вбудувати його в скрипт безпечно. А от токен — секрет, тому
+готовий `.ps1` кладуть лише туди, де його читають комп'ютери домену чи адміністратори (папка скриптів GPO), а не в
+загальну шару чи git. У git лежить лише шаблон без значень: `deploy/pc/hive-pc-setup.ps1`. Ключ центру
+(`ca.key`) з сервера не виносити.
+
+Що додати в інсталятор DocScan, щоб окремий скрипт став не потрібен: [DOCSCAN-INSTALLER.md](DOCSCAN-INSTALLER.md).
+
 ## 3. ПК: довіра до сертифіката
 
 DocScanUpdater працює як служба від SYSTEM, тому сертифікат потрібен у сховищі **комп'ютера**. У сховищі

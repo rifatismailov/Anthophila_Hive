@@ -292,6 +292,9 @@ Anthophila Hive — $COMPANY ($(date -u +%Y-%m-%dT%H:%MZ))
   ключ організації        $RULES_PUB      (Правила -> «Ключі організації»; updater.json extra_public_keys)
   ключ списків            $LISTS_PUB      (Списки -> «Ключі списків»; updater.json lists.public_keys)
   сертифікат на ПК        Import-Certificate -FilePath hive-ca.crt -CertStoreLocation Cert:\LocalMachine\Root
+  скрипт для ПК           $OUT/$COMPANY-pc-setup.ps1
+                          (сертифікат, адреси, токен, ключі — уже всередині; на ПК від адміністратора:
+                           powershell -ExecutionPolicy Bypass -File $COMPANY-pc-setup.ps1)
   докладно                docs/MIRROR.md
 
 ДАЛІ
@@ -300,6 +303,9 @@ Anthophila Hive — $COMPANY ($(date -u +%Y-%m-%dT%H:%MZ))
   3. Профіль -> увімкніть одноразові коди (TOTP) для admin.
 EOF
 chmod 0600 "$CRED"
+# скрипт для ПК: шаблон deploy/pc/hive-pc-setup.ps1 з усіма значеннями (у ньому токен читання — лише root / GPO)
+"$ROOT/deploy/pc/make-pc-setup.sh" --url "$URL" --token "$MIRROR_TOKEN" --rules-key "$RULES_PUB" --lists-key "$LISTS_PUB" \
+  --ca "$CA_DIR/hive-ca.crt" --out "$OUT/$COMPANY-pc-setup.ps1" >/dev/null || warn "скрипт для ПК не створено (deploy/pc/make-pc-setup.sh)"
 say "Готово"
 cat "$CRED"
 printf '\n\033[1mУсе вище збережено в %s (лише root).\033[0m\n' "$CRED"
