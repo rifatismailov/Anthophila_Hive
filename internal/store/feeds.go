@@ -233,3 +233,22 @@ func (d *DB) LastScheduledFeedRun(ws string) string {
 	}
 	return ""
 }
+
+// AllKnownVerdicts — увесь кеш «відомо чистий» (перенесення простору на інший сервер).
+func (d *DB) AllKnownVerdicts() (map[string]bool, error) {
+	rows, err := d.Query(`SELECT sha256, good FROM feed_known`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var s string
+		var g int
+		if err := rows.Scan(&s, &g); err != nil {
+			return nil, err
+		}
+		out[s] = g == 1
+	}
+	return out, rows.Err()
+}

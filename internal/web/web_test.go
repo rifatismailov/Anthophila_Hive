@@ -25,6 +25,7 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
+	"github.com/rifatismailov/Anthophila_Hive/internal/store"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 	"github.com/rifatismailov/Anthophila_Hive/internal/yaraexec"
 )
@@ -965,6 +966,13 @@ func TestWorkspaceTransfer(t *testing.T) {
 		t.Fatalf("test add: %v", err)
 	}
 	postForm(t, s, ts, "/lists/add", url.Values{"kind": {"white"}, "path": {`C:\Program Files\App\app.exe`}, "comment": {"app"}})
+	// стрічки: накопичені хеші й кеш CIRCL — теж переїжджають
+	org, _ := s.app.WS("org")
+	org.Cfg.Feeds = &workspace.Feeds{Enabled: true}
+	org.SaveConfig()
+	sha := strings.Repeat("ab", 32)
+	s.app.DB.PutFeedSamples([]store.FeedSample{{SHA256: sha, Source: "malwarebazaar", Family: "x", FirstSeen: time.Now()}})
+	s.app.DB.PutKnownVerdicts(map[string]bool{strings.Repeat("cd", 32): true})
 	// експорт
 	v := url.Values{"csrf": {sessions[ts.URL].csrf}, "ws": {"org"}}
 	resp, err := sessions[ts.URL].c.PostForm(ts.URL+"/ws/export", v)
@@ -1000,7 +1008,14 @@ func TestWorkspaceTransfer(t *testing.T) {
 			t.Fatalf("%s not transferred: %v", f, err)
 		}
 	}
+	// хеші стрічок — у базі (тут та сама база: перевіряємо, що імпорт їх прийняв і простір отримав налаштування)
 	ws, _ := s.app.WS("copy")
+	if ws.Cfg.Feeds == nil || !ws.Cfg.Feeds.Enabled {
+		t.Fatal("feeds config not transferred")
+	}
+	if xs, _ := s.app.DB.FeedSamples(time.Time{}, []string{"malwarebazaar"}); len(xs) != 1 || xs[0].SHA256 != sha {
+		t.Fatalf("feed samples: %v", xs)
+	}
 	if ws.Cfg.RulesKey.Public != "" || len(ws.Cfg.Targets) != 0 {
 		t.Fatal("keys or targets transferred")
 	}
