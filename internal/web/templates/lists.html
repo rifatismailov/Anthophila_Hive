@@ -37,7 +37,7 @@
 {{if eq .Tab "black"}}<section class="card fill"><h2>Чорний список (blacklist.json) — {{len .Black.Entries}}</h2>{{template "listtable" (list4 $p "black" .BlackRows (len .Black.Entries))}}
 <p class="hint">Порядок на ПК: чорний sha256 → білий → чорний path / lnk_target. Тут — записи організації; хеші зі Стрічок додаються під час публікації.</p></section>{{end}}
 {{if eq .Tab "feed"}}<section class="card fill"><h2>Чорний список: хеші зі стрічок — {{.FeedTotal}}</h2>
-<p>{{range $k, $v := .FeedBy}}<b>{{$k}}</b> {{$v}} · {{end}}{{if .FeedSerial}}опубліковано {{.FeedAt}}, serial {{.FeedSerial}}{{else}}ще не публікувалось{{end}}
+<p>{{range $k, $v := .FeedBy}}<b>{{$k}}</b> {{$v}} · {{end}}{{if .FeedStored}}<span class="warn">накопичено в базі, у списку на ПК ще немає</span> — після першого запуску Стрічок (спершу Списки → Опублікувати){{else if .FeedSerial}}опубліковано {{.FeedAt}}, serial {{.FeedSerial}}{{else}}ще не публікувалось{{end}}
 · <a href="/feeds?ws={{$ws}}">Стрічки</a></p>
 {{if .FeedTotal}}<p class="hint">Показано {{len .FeedRows}}{{if lt (len .FeedRows) .FeedTotal}} (найновіші; решта — пошуком за sha256, родиною, датою){{end}}.</p>{{end}}
 <div class="scroll"><table class="lists"><tr><th>sha256</th><th>джерело · родина · тип</th><th class="nw">вперше</th></tr>

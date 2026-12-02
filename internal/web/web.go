@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -904,6 +905,7 @@ type listsData struct {
 	FeedAt     string
 	FeedSerial int64
 	FeedRows   []orglists.Entry // знайдені / найновіші, не більше feedShow
+	FeedStored bool             // списку стрічок ще не публікували: показано накопичене в базі
 	WhiteRows  []listRow        // що показати (усі або знайдені)
 	BlackRows  []listRow
 	Warn       map[string][]string // "white:3" -> зауваження
@@ -942,7 +944,30 @@ func (s *Server) listsPage(w http.ResponseWriter, r *http.Request, ws *workspace
 	if d.Tab != "black" && d.Tab != "publish" && d.Tab != "feed" {
 		d.Tab = "white"
 	}
-	if snap, err := s.app.LoadFeedSnapshot(ws.Cfg.Name); err == nil && snap != nil {
+	if snap, err := s.app.LoadFeedSnapshot(ws.Cfg.Name); (err != nil || snap == nil || len(snap.Entries) == 0) && ws.Cfg.Feeds != nil {
+		// стрічки ще не публікували (новий сервер, перенесений простір): накопичені хеші з бази — те, що піде в список
+		var on []string
+		for _, src := range ws.Cfg.Feeds.Sources {
+			on = append(on, src.ID)
+		}
+		if len(on) == 0 {
+			on = []string{"malwarebazaar", "threatfox", "urlhaus"}
+		}
+		xs, _ := s.app.DB.FeedSamples(time.Time{}, on)
+		sort.Slice(xs, func(i, j int) bool { return xs[i].FirstSeen.After(xs[j].FirstSeen) })
+		d.FeedStored, d.FeedTotal, d.FeedBy = true, len(xs), map[string]int{}
+		q := strings.ToLower(strings.TrimSpace(d.Q))
+		for _, x := range xs {
+			d.FeedBy[feeds.SourceName[x.Source]]++
+			e := orglists.Entry{SHA256: x.SHA256, Comment: feeds.Comment(feeds.Sample{Source: x.Source, Family: x.Family, Type: x.Type, Ref: x.Ref}), By: x.Source}
+			if !x.FirstSeen.IsZero() {
+				e.Added = x.FirstSeen.Format("2006-01-02")
+			}
+			if d.Tab == "feed" && len(d.FeedRows) < feedShow && (q == "" || strings.Contains(strings.ToLower(e.SHA256+" "+e.Comment+" "+e.Added), q)) {
+				d.FeedRows = append(d.FeedRows, e)
+			}
+		}
+	} else if err == nil && snap != nil {
 		d.FeedTotal, d.FeedAt, d.FeedSerial, d.FeedBy = len(snap.Entries), snap.At, snap.Serial, map[string]int{}
 		q := strings.ToLower(strings.TrimSpace(d.Q))
 		for _, e := range snap.Entries {
