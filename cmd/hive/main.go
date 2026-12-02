@@ -166,6 +166,7 @@ func run(cmd, sub string, args []string) error {
 		name := c.fs.String("name", "", "workspace name")
 		vis := c.fs.String("visibility", "private", "public | private")
 		floor := c.fs.String("floor", "", "version already on the PCs (the official one): the first own version is greater")
+		empty := c.fs.Bool("empty", false, "no default template (DocScan base, vendor sources, selection, decisions)")
 		c.fs.Parse(args)
 		a, err := c.app()
 		if err != nil {
@@ -174,6 +175,13 @@ func run(cmd, sub string, args []string) error {
 		w, err := a.CreateWS(workspace.Config{Name: *name, Visibility: *vis, VersionFloor: *floor}, who)
 		if err != nil {
 			return err
+		}
+		if !*empty {
+			n, err := a.SeedDefault(w, who)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("default template: %d files (DocScan base, vendor sources, selection, decisions)\n", n)
 		}
 		fmt.Printf("workspace %s (%s): %s\nnext: hive key new --kind rules --ref keychain:anthophila-hive/%s-rules\n", *name, *vis, w.Dir, *name)
 		return nil

@@ -489,6 +489,10 @@ func (s *Server) wsCreate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if _, err := s.app.SeedDefault(ws, who(r)); err != nil { // база DocScan, вендори, вибір, рішення
+		s.fail(w, r, err)
+		return
+	}
 	http.Redirect(w, r, "/?ws="+url.QueryEscape(ws.Cfg.Name)+"&flash="+url.QueryEscape("простір створено"), http.StatusSeeOther)
 }
 

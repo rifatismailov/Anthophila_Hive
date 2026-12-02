@@ -9,6 +9,7 @@
 # Усі паролі й ключі — у /root/hive-install/<компанія>.txt (лише root). Нічого вводити не треба.
 set -euo pipefail
 
+IMPORT_KEY="${HIVE_IMPORT_KEY:-}"
 COMPANY="" IP="" PORT=443 DNS="" FLOOR="v1.0.9" IMPORT="" RESET=0 ABUSE_KEY="${ABUSE_KEY:-}" BUILD=1 FOUR_EYES=0
 usage() {
   sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
@@ -19,7 +20,9 @@ usage() {
   --port N           порт HTTPS на сервері (443)
   --dns NAME[,NAME]  імена сервера в DNS для сертифіката (крім hostname)
   --floor vX.Y.Z     версія правил, що вже стоїть на ПК (v1.0.9): перший реліз буде більшим
-  --import FILE      архів простору з іншого Hive (Налаштування -> Експорт простору / hive ws export)
+  --import FILE      архів простору з іншого Hive (Налаштування -> Експорт простору / hive ws export);
+                     зашифрований *.enc (transfer/workspace.tar.gz.enc) — з --import-key
+  --import-key KEY   пароль зашифрованого архіву
   --abuse-key KEY    Auth-Key abuse.ch для щоденного чорного списку (або змінна ABUSE_KEY)
   --no-build         не збирати перший реліз
   --four-eyes        «чотири ока»: публікує не той, хто зібрав
@@ -35,6 +38,7 @@ while [ $# -gt 0 ]; do
     --dns) DNS="$2"; shift 2 ;;
     --floor) FLOOR="$2"; shift 2 ;;
     --import) IMPORT="$2"; shift 2 ;;
+    --import-key) IMPORT_KEY="$2"; shift 2 ;;
     --abuse-key) ABUSE_KEY="$2"; shift 2 ;;
     --no-build) BUILD=0; shift ;;
     --four-eyes) FOUR_EYES=1; shift ;;
@@ -71,8 +75,18 @@ command -v curl >/dev/null || die "немає curl"
 umask 077
 mkdir -p "$OUT" "$CA_DIR"
 
+# зашифрований архів (у публічному git — лише так): розшифрувати в тимчасову теку
+DECRYPTED=""
+if [ -n "$IMPORT" ] && [[ "$IMPORT" == *.enc ]]; then
+  [ -n "$IMPORT_KEY" ] || die "$IMPORT зашифрований: додайте --import-key ПАРОЛЬ"
+  DECRYPTED="$(mktemp -d)"
+  HIVE_IMPORT_KEY="$IMPORT_KEY" openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -pass env:HIVE_IMPORT_KEY \
+    -in "$IMPORT" -out "$DECRYPTED/ws.tar.gz" 2>/dev/null || { rm -rf "$DECRYPTED"; die "не розшифровано: неправильний --import-key?"; }
+  IMPORT="$DECRYPTED/ws.tar.gz"
+fi
+
 IMPORT_TMP=""
-cleanup() { [ -z "$IMPORT_TMP" ] || rm -rf "$IMPORT_TMP"; }
+cleanup() { [ -z "$IMPORT_TMP" ] || rm -rf "$IMPORT_TMP"; [ -z "${DECRYPTED:-}" ] || rm -rf "$DECRYPTED"; }
 trap cleanup EXIT
 
 # hive КОМАНДА … — у разовому контейнері; паролі — зі stdin (не в аргументах і не в оточенні)
@@ -164,7 +178,7 @@ ok "сховище ключів"
 say "6/9 Простір $COMPANY"
 hive init --name "$COMPANY" --floor "$FLOOR" >/dev/null
 [ "$FOUR_EYES" = 0 ] || warn "«чотири ока» — увімкніть у Налаштуваннях простору (публікує інша людина)"
-ok "простір $COMPANY (версія на ПК $FLOOR)"
+ok "простір $COMPANY (версія на ПК $FLOOR): база DocScan, вендори, вибір, рішення — з шаблону"
 if [ -n "$IMPORT" ]; then
   if [ -n "$LOCAL" ]; then
     hive ws import --ws "$COMPANY" --from "$IMPORT"
@@ -173,7 +187,7 @@ if [ -n "$IMPORT" ]; then
     install -m 0644 "$IMPORT" "$IMPORT_TMP/ws.tar.gz"
     hive ws import --ws "$COMPANY" --from /import/ws.tar.gz
   fi
-  ok "перенесено з архіву $(basename "$IMPORT")"
+  ok "перенесено з архіву: списки, критичні й власні правила, тести, стрічки"
 fi
 out="$(printf '%s\n' "$KS_PW" | hive key new --ws "$COMPANY" --kind rules --ref "hive:$COMPANY-rules")"
 RULES_PUB="$(printf '%s\n' "$out" | grep -o -m1 'ed25519:[A-Za-z0-9+/=]*' || true)"

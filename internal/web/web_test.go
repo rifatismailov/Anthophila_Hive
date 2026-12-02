@@ -1018,3 +1018,24 @@ func TestWorkspaceTransfer(t *testing.T) {
 		t.Fatal("path traversal accepted")
 	}
 }
+
+func TestCreateWithTemplate(t *testing.T) {
+	s, ts, d := setup(t)
+	if code, _, _ := postForm(t, s, ts, "/ws/create", url.Values{"name": {"neworg"}, "visibility": {"private"}, "floor": {"v1.0.9"}}); code != http.StatusSeeOther {
+		t.Fatalf("create: %d", code)
+	}
+	dir := filepath.Join(d, "data", "workspaces", "neworg")
+	for _, f := range []string{"base/docscan-policy.yar", "vendor/config.yaml", "vendor/selection.txt", "decisions.yaml", "sources/base.yaml"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Fatalf("template file %s: %v", f, err)
+		}
+	}
+	for _, f := range []string{"lists/whitelist.json", "critical/zsu.yar", "tests.yaml"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Fatalf("organisation data in the template: %s", f)
+		}
+	}
+	if body := get(t, ts, "/vendor?ws=neworg"); strings.Contains(body, "Перенести простір") || !strings.Contains(body, "signature-base") {
+		t.Fatal("vendor page of a templated workspace")
+	}
+}

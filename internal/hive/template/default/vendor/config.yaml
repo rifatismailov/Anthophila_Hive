@@ -1,0 +1,162 @@
+sources:
+  - name: signature-base
+    url: https://github.com/Neo23x0/signature-base.git
+    pin: 94a1c48d7ab499879287ff611dfe7f9c56376030
+  - name: yara-rules-community
+    url: https://github.com/Yara-Rules/rules.git
+    pin: 0f93570194a80d2f2032869055808b0ddcdfb360
+  - name: protections-artifacts
+    url: https://github.com/elastic/protections-artifacts.git
+    pin: ce99f77ba7cc2e442589d49e01b9db262d31ae91
+  - name: bartblaze
+    url: https://github.com/bartblaze/Yara-rules.git
+    pin: 5cc871d82361de8a80d387ec8bbd01fe4258b4a9
+  - name: inquest
+    url: https://github.com/InQuest/yara-rules.git
+    pin: 922e6a8a24027152935b1a1ec8f07912a57dbf2b
+  - name: ditekshen
+    url: https://github.com/ditekshen/detection.git
+    pin: e76c93dcdedff04076380ffc60ea54e45b313635
+  - name: reversinglabs
+    url: https://github.com/reversinglabs/reversinglabs-yara-rules.git
+    pin: e0a0be54aa1e11ccfd6854e4f19e9476f328fd84
+  - name: yara-forge
+    url: https://github.com/YARAHQ/yara-forge/releases/download/20261108/yara-forge-rules-core.zip
+    pin: release:20261108
+forge_sources:
+  SEKOIA-IO/Community: DRL-1.1
+  WithSecureLabs/iocs: BSD-2-Clause
+  advanced-threat-research/Yara-Rules: Apache-2.0
+  chronicle/GCTI: Apache-2.0
+  cod3nym/detection-rules: DRL-1.1
+  craiu/yararules: GPL-3.0
+  deadbits/yara-rules: Unlicense
+  dr4k0nia/yara-rules: DRL-1.1
+  elceef/yara-rulz: MIT
+  eset/malware-ioc: BSD-2-Clause
+  kevoreilly/CAPEv2: GPL-3.0
+  mandiant/red_team_tool_countermeasures: BSD-2-Clause
+  synacktiv/synacktiv-rules: DRL-1.1
+  volexity/threat-intel: BSD-2-Clause
+source_info:
+  bartblaze: \bcategory\s*=\s*"INFO"
+  inquest: \bSeverity\s*=\s*"0"
+drop:
+  - file: maldocs/Maldoc_APT19_CVE-2017-0199.yar
+    rule: FE_LEGALSTRIKE_MACRO
+    reason: older copy of the signature-base rule of the same name (kept there, maintained)
+  - file: maldocs/Maldoc_APT19_CVE-2017-0199.yar
+    rule: FE_LEGALSTRIKE_RTF
+    reason: older copy of the signature-base rule of the same name (kept there, maintained)
+  - file: maldocs/Maldoc_CVE_2017_8759.yar
+    rule: CVE_2017_8759_Mal_Doc
+    reason: older copy of the signature-base rule of the same name (kept there, maintained)
+  - file: maldocs/Maldoc_CVE_2017_8759.yar
+    rule: CVE_2017_8759_WSDL_in_RTF
+    reason: older copy of the signature-base rule of the same name (kept there, maintained)
+  - file: maldocs/Maldoc_malrtf_ole2link.yar
+    rule: malrtf_ole2link
+    reason: older copy of the signature-base rule of the same name (kept there, maintained)
+  - rule: Windows_VulnDriver_Csc_856c8393
+    reason: 'FP: matches the inbox Microsoft driver csc.sys'
+  - rule: Windows_VulnDriver_SmSerl64_00319890
+    reason: 'FP: matches the inbox Microsoft driver SmSerl64.sys'
+  - rule: Windows_VulnDriver_Ksld_c608656e
+    reason: 'FP: matches KslD.sys of Microsoft Defender (found on a clean workstation)'
+  - rule: INDICATOR_OLE_RemoteTemplate
+    reason: 'FP: local embedded OLE object + any hyperlink in the same .rels (policy EXTERNAL_OLE covers it)'
+  - rule: Brooxml_Hunting
+    reason: 'FP: hunting rule, matches every OOXML embedded as an OLE object (header in front)'
+  - file: maldocs/Maldoc_Dridex.yar
+    rule: PHISH_02Dez2015_dropped_p0o6543f
+    reason: duplicate of signature-base PHISH_02Dez2015_dropped_p0o6543f_1
+  - file: maldocs/maldoc_somerules.yar
+    rule: office_document_vba
+    reason: duplicate of Contains_VBA_macro_code
+  - file: yara/indicator_office.yar
+    rule: INDICATOR_RTF_MalVer_Objects
+    reason: duplicate of signature-base SUSP_INDICATOR_RTF_MalVer_Objects (same rule, commented copy)
+  - rule: PAExec_Cloaked
+    reason: variant of PAExec (adds a file-name check)
+  - rule: SUSP_VULN_DRV_PROCEXP152_Renamed_May23
+    reason: variant of SUSP_VULN_DRV_PROCEXP152_May23 (adds a file-name check)
+  - rule: Windows_VulnDriver_MyPortIO_37c35201
+    reason: variant of Windows_VulnDriver_MyPortIO_bab77af0 (adds a header check)
+  - rule: EquationGroup_Toolset_Apr17_msgks_mskgu
+    reason: variant of EquationGroup_EquationDrug_Gen_3 (smaller filesize limit)
+  - rule: Flash_in_LNK
+    reason: 'obsolete: Adobe Flash'
+  - rule: crime_ole_loadswf_cve_2018_4878
+    reason: 'obsolete: Adobe Flash'
+  - rule: Hex_Encoded_Powershell
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: FE_LEGALSTRIKE_MACRO_2
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: Contains_VBE_File
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: MIME_MSO_ActiveMime_base64
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: invalid_trailer_structure
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: invalid_xref_numbers
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: multiple_filtering
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: possible_exploit
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: suspicious_obfuscation
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: Maldoc_Suspicious_OLE_target
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: maldoc_indirect_function_call_2
+    reason: 'slow (YARA: string may slow down scanning)'
+  - rule: maldoc_indirect_function_call_3
+    reason: 'slow (YARA: string may slow down scanning)'
+  - rule: MC_Office_DDE_Command_Execution
+    reason: 'slow (YARA: unbounded regex)'
+  - rule: INDICATOR_OLE_ObjectPool_Embedded_Files
+    reason: 'slow (YARA: strings may slow down scanning)'
+old_year: 2016
+info:
+  - COD3NYM_Eazfuscator_String_Encryption
+  - COD3NYM_Eazfuscator_Code_Virtualization
+  - COD3NYM_Confuserex_Packer
+  - COD3NYM_Confuserex_Naming_Pattern
+  - COD3NYM_Reactor_Indicators
+  - FlateDecode_wrong_version
+  - JBIG2_wrong_version
+  - SUSP_VBA_FileSystem_Access
+  - SUSP_WordDoc_VBA_Macro_Strings
+  - Word_2007_XML_Flat_OPC
+  - embed_wrong_version
+  - header_evasion
+  - js_wrong_version
+  - macrocheck
+  - multiple_versions
+  - powershell
+  - suspicious_author
+  - suspicious_creation
+  - suspicious_creator
+  - suspicious_embed
+  - suspicious_js
+  - suspicious_launch_action
+  - suspicious_producer
+  - suspicious_title
+  - suspicious_version
+info_tag: docscan_info
+doc_tag: docscan_doc
+licenses:
+  - - signature-base
+    - LICENSE
+  - - yara-rules-community
+    - LICENSE
+  - - protections-artifacts
+    - LICENSE.txt
+  - - bartblaze
+    - LICENSE
+  - - inquest
+    - LICENSE
+  - - ditekshen
+    - LICENSE.txt
+  - - reversinglabs
+    - LICENSE

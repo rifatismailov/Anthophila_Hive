@@ -1,0 +1,1561 @@
+- source: base
+  file: general/yara-rules-core.yar
+  rule: CAPE_Qakbot4
+  status: drop
+  reason: duplicate of general/mal_qbot_feb23.yar:MAL_QakBot_ConfigExtraction_Feb23 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: CAPE_Qakbotantivm
+  status: drop
+  reason: duplicate of general/mal_qbot_feb23.yar:MAL_QakBotAntiVM_AntiVM_Bypass_Feb23 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Backdoor_Win_GORAT_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Backdoor_Win_GORAT_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Backdoor_Win_GORAT_5
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Backdoor_Win_GORAT_5 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Builder_Win64_MATRYOSHKA_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Builder_Win64_MATRYOSHKA_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Downloader_Win32_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Downloader_Win32_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Downloader_Win64_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Downloader_Win64_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Dropper_Win64_MATRYOSHKA_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Dropper_Win64_MATRYOSHKA_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Dropper_Win_MATRYOSHKA_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Dropper_Win_MATRYOSHKA_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_DTRIM_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_DTRIM_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_FLUFFY_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_FLUFFY_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_FLUFFY_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_FLUFFY_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_JUSTASK_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_JUSTASK_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_LUALOADER_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_LUALOADER_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_MODIFIEDSHARPVIEW_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_MODIFIEDSHARPVIEW_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_NOAMCI_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_NOAMCI_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_REDTEAMMATERIALS_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_REDTEAMMATERIALS_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_REVOLVER_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_REVOLVER_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPDACL_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPDACL_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPDNS_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPDNS_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPGOPHER_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPGOPHER_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPNATIVEZIPPER_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPNATIVEZIPPER_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPNFS_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPNFS_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPPATCHCHECK_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPPATCHCHECK_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPSACK_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPSACK_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPSQLCLIENT_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPSQLCLIENT_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPSTOMP_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPSTOMP_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPSTOMP_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPSTOMP_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPTEMPLATE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPTEMPLATE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPWEBCRAWLER_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPWEBCRAWLER_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_SHARPZIPLIBZIPPER_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_SHARPZIPLIBZIPPER_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_TITOSPECIAL_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_TITOSPECIAL_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_MSIL_WMISPY_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_MSIL_WMISPY_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_Win64_EXCAVATOR_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_Win64_EXCAVATOR_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Hacktool_Win64_EXCAVATOR_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_HackTool_Win64_EXCAVATOR_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Keylogger_Win32_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Keylogger_Win32_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Keylogger_Win64_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Keylogger_Win64_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_MSIL_PGF_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_MSIL_PGF_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_MSIL_PGF_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_MSIL_PGF_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_MSIL_TRIMBISHOP_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_MSIL_TRIMBISHOP_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_MSIL_TRIMBISHOP_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_MSIL_TRIMBISHOP_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_MSIL_WILDCHILD_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_MSIL_WILDCHILD_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Raw32_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Raw32_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Raw64_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Raw64_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_Dshell_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_DShell_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_Dshell_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_DShell_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_Dshell_3
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_DShell_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_PGF_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_PGF_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_PGF_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_PGF_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_PGF_3
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_PGF_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_PGF_4
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_PGF_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_PGF_5
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_PGF_5 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win32_REDFLARE_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win32_REDFLARE_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_MATRYOSHKA_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_MATRYOSHKA_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_MATRYOSHKA_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_MATRYOSHKA_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_PGF_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_PGF_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_PGF_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_PGF_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_PGF_3
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_PGF_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_PGF_4
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_PGF_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_PGF_5
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_PGF_5 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_REDFLARE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_REDFLARE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win64_REDFLARE_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win64_REDFLARE_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win_MATRYOSHKA_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win_MATRYOSHKA_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win_PGF_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win_PGF_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Loader_Win_PGF_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Loader_Win_PGF_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Trojan_Win_REDFLARE_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Trojan_Win_REDFLARE_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Trojan_Win_REDFLARE_3
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Trojan_Win_REDFLARE_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Trojan_Win_REDFLARE_4
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Trojan_Win_REDFLARE_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Trojan_Win_REDFLARE_5
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Trojan_Win_REDFLARE_5 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Trojan_Win_REDFLARE_7
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Trojan_Win_REDFLARE_7 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_APT_Trojan_Win_REDFLARE_8
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:APT_Trojan_Win_REDFLARE_8 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Builder_MSIL_G2JS_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Builder_MSIL_G2JS_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Builder_MSIL_Sharpgenerator_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Builder_MSIL_SharpGenerator_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Builder_MSIL_Sinfuloffice_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Builder_MSIL_SinfulOffice_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Credtheft_MSIL_Credsnatcher_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:CredTheft_MSIL_CredSnatcher_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Credtheft_MSIL_Titospecial_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:CredTheft_MSIL_TitoSpecial_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Credtheft_MSIL_Titospecial_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:CredTheft_MSIL_TitoSpecial_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Credtheft_MSIL_Wcmdump_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:CredTheft_MSIL_WCMDump_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Credtheft_Win_EXCAVATOR_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:CredTheft_Win_EXCAVATOR_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Credtheft_Win_EXCAVATOR_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:CredTheft_Win_EXCAVATOR_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Dropper_HTA_Wildchild_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Dropper_HTA_WildChild_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Dropper_LNK_Lnksmasher_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Dropper_LNK_LNKSmasher_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Corehound_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_CoreHound_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_GETDOMAINPASSWORDPOLICY_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_GETDOMAINPASSWORDPOLICY_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_HOLSTER_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_HOLSTER_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_INVEIGHZERO_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_INVEIGHZERO_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Keefarce_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_KeeFarce_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Keepersist_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_KeePersist_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_PXELOOT_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_PXELOOT_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Prepshellcode_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_PrepShellcode_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Puppyhound_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_PuppyHound_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Rubeus_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_Rubeus_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_SAFETYKATZ_4
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SAFETYKATZ_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_SEATBELT_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SEATBELT_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_SHARPZEROLOGON_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SHARPZEROLOGON_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharpersist_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharPersist_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharpersist_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharPersist_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharphound_3
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharpHound_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharpivot_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharPivot_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharpivot_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharPivot_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharpivot_4
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharPivot_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharpschtask_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharpSchtask_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Sharpstomp_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_SharpStomp_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Wmisharp_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_WMISharp_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_MSIL_Wmispy_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_MSIL_WMIspy_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_Win32_Andrewspecial_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_Win32_AndrewSpecial_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Hacktool_Win64_Andrewspecial_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:HackTool_Win64_AndrewSpecial_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Allthethings_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_AllTheThings_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Csharpsectioninjection_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_CSharpSectionInjection_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Generic_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_Generic_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Inmemorycompilation_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_InMemoryCompilation_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Netshshellcoderunner_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_NetshShellCodeRunner_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_RURALBISHOP_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_RURALBISHOP_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_RURALBISHOP_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_RURALBISHOP_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Ruralbishop_3
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_RuralBishop_1b (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Sharpy_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_SharPy_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Wildchild_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_WildChild_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_MSIL_Wmirunner_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_MSIL_WMIRunner_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_Win_Generic_17
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_Win_Generic_17 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_Win_Generic_18
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_Win_Generic_18 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_Win_Generic_19
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_Win_Generic_19 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Loader_Win_Generic_20
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Loader_Win_Generic_20 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_MSIL_Launcher_DUEDLLIGENCE_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:MSIL_Launcher_DUEDLLIGENCE_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Methodology_OLE_CHARENCODING_2
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Methodology_OLE_CHARENCODING_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Tool_MSIL_Sharpgrep_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Tool_MSIL_SharpGrep_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Trojan_MSIL_GORAT_Module_Powershell_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Trojan_MSIL_GORAT_Module_PowerShell_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Trojan_MSIL_GORAT_Plugin_DOTNET_1
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Trojan_MSIL_GORAT_Plugin_DOTNET_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Trojan_Raw_Generic_4
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Trojan_Raw_Generic_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Trojan_Win64_Generic_22
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Trojan_Win64_Generic_22 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Trojan_Win64_Generic_23
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Trojan_Win64_Generic_23 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: FIREEYE_RT_Trojan_Win_Generic_101
+  status: drop
+  reason: duplicate of general/gen_fireeye_redteam_tools.yar:Trojan_Win_Generic_101 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Artifact32Svc_Exe_V3_1_V3_2_V3_14_And_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Artifact32svc_Exe_v3_1_v3_2_v3_14_and_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Artifact32_And_Resources_Dropper_V1_49_To_V3_14
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Artifact32_and_Resources_Dropper_v1_49_to_v3_14 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Artifact32_V3_14_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Artifact32_v3_14_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Artifact32_V3_1_And_V3_2
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Artifact32_v3_1_and_v3_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Artifact64_V1_49_V2_X_V3_0_V3_3_Thru_V3_14
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Artifact64_v1_49_v2_x_v3_0_v3_3_thru_v3_14 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Artifact64_V3_14_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Artifact64_v3_14_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Artifact64_V3_1_V3_2_V3_14_And_V4_0
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Artifact64_v3_1_v3_2_v3_14_and_v4_0 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V1_44
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v1_44 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V1_45
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v1_45 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V1_46
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v1_46 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V1_47
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v1_47 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V1_48
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v1_48 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V1_49
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v1_49 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V2_0_49
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v2_0_49 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V2_1_And_V2_2
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v2_1_and_v2_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V2_3
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v2_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V2_4
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v2_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V2_5
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v2_5 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_0
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_0 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_1
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_11
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_11 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_11_Bugfix_And_V3_12
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_11_bugfix_and_v3_12 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_13
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_13 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_14
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_14 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_2
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_3
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_4
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_5_Hf1_And_3_5_1
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_5_hf1_and_3_5_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_Dll_V3_7
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_Dll_v3_7 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_11
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_11 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_12
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_12 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_13
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_13 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_14
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_14 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_2
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_3
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_4
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_4 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_5_Hf1_And_V3_5_1
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_5_hf1_and_v3_5_1 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_7
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_7 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Beacon_X64_V3_8
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Beacon_x64_v3_8 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Bind64_Bin_V2_5_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Bind64_Bin_v2_5_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Bind_Bin_V2_5_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Bind_Bin_v2_5_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Browserpivot_X64_Bin_V1_48_To_V3_14_And_Sleeve_Browserpivot_X64_Dll_V4_0_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Browserpivot_x64_Bin_v1_48_to_v3_14_and_Sleeve_Browserpivot_x64_Dll_v4_0_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Bypassuac_Dll_V1_49_To_V3_14_And_Sleeve_Bypassuac_Dll_V4_0_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Bypassuac_Dll_v1_49_to_v3_14_and_Sleeve_Bypassuac_Dll_v4_0_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Bypassuac_X64_Dll_V3_3_To_V3_14_And_Sleeve_Bypassuac_X64_Dll_V4_0_And_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Bypassuac_x64_Dll_v3_3_to_v3_14_and_Sleeve_Bypassuac_x64_Dll_v4_0_and_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Bypassuactoken_Dll_V3_11_To_V3_14
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Bypassuactoken_Dll_v3_11_to_v3_14 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Bypassuactoken_X64_Dll_V3_11_To_V3_14
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Bypassuactoken_x64_Dll_v3_11_to_v3_14 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Command_Ps1_V2_5_To_V3_7_And_Resources_Compress_Ps1_V3_8_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Command_Ps1_v2_5_to_v3_7_and_Resources_Compress_Ps1_v3_8_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Covertvpn_Dll_V2_1_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Covertvpn_Dll_v2_1_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Covertvpn_Injector_Exe_V1_44_To_V2_0_49
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Covertvpn_injector_Exe_v1_44_to_v2_0_49 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Dnsstager_Bin_V1_47_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Dnsstager_Bin_v1_47_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Elevate_Dll_V3_0_To_V3_14_And_Sleeve_Elevate_Dll_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Elevate_Dll_v3_0_to_v3_14_and_Sleeve_Elevate_Dll_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Elevate_X64_Dll_V3_0_To_V3_14_And_Sleeve_Elevate_X64_Dll_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Elevate_X64_Dll_v3_0_to_v3_14_and_Sleeve_Elevate_X64_Dll_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Httpsstager64_Bin_V3_2_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Httpsstager64_Bin_v3_2_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Httpsstager_Bin_V2_5_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Httpsstager_Bin_v2_5_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Httpstager64_Bin_V3_2_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Httpstager64_Bin_v3_2_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Httpstager_Bin_V2_5_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Httpstager_Bin_v2_5_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Reverse64_Bin_V2_5_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Reverse64_Bin_v2_5_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Reverse_Bin_V2_5_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Reverse_Bin_v2_5_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Smbstager_Bin_V2_5_Through_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Smbstager_Bin_v2_5_through_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Template_Sct_V3_3_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Template_Sct_v3_3_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Template_X64_Ps1_V3_0_To_V4_X_Excluding_3_12_3_13
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Template_x64_Ps1_v3_0_to_v4_x_excluding_3_12_3_13 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Template_X86_Vba_V3_8_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Template_x86_Vba_v3_8_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Template__X32_X64_Ps1_V1_45_To_V2_5_And_V3_11_To_V3_14
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Template__x32_x64_Ps1_v1_45_to_v2_5_and_v3_11_to_v3_14 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Xor_Bin_V2_X_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Xor_Bin_v2_x_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources_Xor_Bin__64Bit_V3_12_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources_Xor_Bin__64bit_v3_12_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Resources__Template_Vbs_V3_3_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Resources__Template_Vbs_v3_3_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_Dll_V4_0_Suspected
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_Dll_v4_0_suspected (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_Dll_V4_1_And_V4_2
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_Dll_v4_1_and_v4_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_Dll_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_Dll_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_Dll_V4_7_Suspected
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_Dll_v4_7_suspected (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_Dll_X86_V4_0_Suspected
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_Dll_x86_v4_0_suspected (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_X64_V4_1_And_V_4_2
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_x64_v4_1_and_v_4_2 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_X64_V4_3
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_x64_v4_3 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_X64_V4_4_V_4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_x64_v4_4_v_4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beacon_X64_V4_5_Variant
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_Beacon_x64_v4_5_variant (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_HA_X64_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_HA_x64_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_HA_X86_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_HA_x86_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_MVF_X64_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_MVF_x64_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_MVF_X86_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_MVF_x86_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_VA_X64_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_VA_x64_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_VA_X86_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_VA_x86_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_X64_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_x64_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike_Sleeve_Beaconloader_X86_O_V4_3_V4_4_V4_5_And_V4_6
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike_Sleeve_BeaconLoader_x86_o_v4_3_v4_4_v4_5_and_v4_6 (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: GCTI_Cobaltstrike__Resources_Browserpivot_Bin_V1_48_To_V3_14_And_Sleeve_Browserpivot_Dll_V4_0_To_V4_X
+  status: drop
+  reason: duplicate of general/gen_gcti_cobaltstrike.yar:CobaltStrike__Resources_Browserpivot_Bin_v1_48_to_v3_14_and_Sleeve_Browserpivot_Dll_v4_0_to_v4_x (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: VOLEXITY_Apt_Malware_Js_Sharpext
+  status: drop
+  reason: duplicate of general/apt_sharptongue.yar:APT_SharpTongue_JS_SharpExt_Chrome_Extension (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: VOLEXITY_Apt_Malware_Rb_Rokrat_Loader
+  status: drop
+  reason: duplicate of general/apt_nk_inkysquid.yar:APT_RUBY_RokRat_Loader (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: VOLEXITY_Apt_Malware_Win_Flipflop_Ldr
+  status: drop
+  reason: duplicate of general/apt_apt29_nobelium_may21.yar:APT_APT29_Win_FlipFlop_LDR (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: VOLEXITY_Apt_Malware_Win_Freshfire
+  status: drop
+  reason: duplicate of general/apt_apt29_nobelium_may21.yar:APT_APT28_Win_FreshFire (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
+- source: base
+  file: general/yara-rules-core.yar
+  rule: VOLEXITY_Apt_Malware_Win_Rokload
+  status: drop
+  reason: duplicate of general/apt_nk_inkysquid.yar:APT_MAL_Win_RokLoad_Loader (L1)
+  by: template
+  at: "2026-11-22T16:00:19Z"
