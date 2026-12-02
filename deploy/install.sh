@@ -284,12 +284,15 @@ Anthophila Hive — $COMPANY ($(date -u +%Y-%m-%dT%H:%MZ))
   ключ центру             $CA_DIR/ca.key        (нікому; потрібен для нового сертифіката сервера)
 
 ПК (DocScan -> Оновлення)
-  правила: дзеркало       $URL/mirror/pcs/full
-  списки:  адреса         $URL/mirror/pcs/full
-  токен дзеркала          $MIRROR_TOKEN
+  програма: дзеркало      https://github.com/rifatismailov/yara-docscan/releases/latest/download
+  правила: дзеркало       https://pc:$MIRROR_TOKEN@${URL#https://}/mirror/pcs/nocrit-black
+                          (токен — пароль в адресі; з критичними правилами — /full замість /nocrit-black)
+  списки:  дзеркало       $URL/mirror/pcs/lists
+  списки:  токен          $MIRROR_TOKEN
   ключ організації        $RULES_PUB      (Правила -> «Ключі організації»; updater.json extra_public_keys)
   ключ списків            $LISTS_PUB      (Списки -> «Ключі списків»; updater.json lists.public_keys)
-  інші редакції: замість /full — /full-black, /nocrit, /nocrit-black, /vendor, /lists
+  сертифікат на ПК        Import-Certificate -FilePath hive-ca.crt -CertStoreLocation Cert:\LocalMachine\Root
+  докладно                docs/MIRROR.md
 
 ДАЛІ
   1. Відкрийте $URL/ -> Релізи -> ${REL:-зберіть реліз} -> Опублікувати в pcs.
