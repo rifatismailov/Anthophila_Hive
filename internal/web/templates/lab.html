@@ -121,6 +121,12 @@ L4 — однакова назва, різні правила: <b>{{index .Count
 <label>Офіційна версія правил, що вже стоїть на ПК: <input name="floor" value="{{$c.VersionFloor}}" placeholder="v1.0.0"></label><button>Зберегти</button></form>
 <p class="hint">ПК ставлять лише новішу версію: перша власна версія простору буде більшою за цю і за все, що вже лежить на цілях.</p></section>
 
+{{if $p.Can.admin}}<section class="card"><h2>Експорт простору</h2>
+<form method="post" action="/ws/export" class="row">{{template "hidden" $p}}<button>Завантажити архів простору</button></form>
+<p class="hint">Для перенесення на інший Hive («Правила джерел → Перенести простір»): база, вендори, рішення, власні й критичні правила,
+списки, тести з файлами, редакції, стрічки. Містить дані організації (адреси шар, критичні правила, тестові документи) — не в git
+і не поштою; після імпорту видаліть.</p></section>{{end}}
+
 <section class="card"><h2>Цілі публікації</h2>
 <table>{{range $c.Targets}}<tr><td>{{.ID}}</td><td>{{.Kind}}</td><td><small>{{.Path}}{{.Repo}} {{.Branch}}</small></td>
 <td><form method="post" action="/target/delete">{{template "hidden" $p}}<input type="hidden" name="id" value="{{.ID}}"><button class="small">прибрати</button></form></td></tr>{{end}}</table>

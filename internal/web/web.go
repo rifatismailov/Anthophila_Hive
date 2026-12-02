@@ -184,7 +184,7 @@ var postRole = map[string]auth.Role{
 	"/sources/add": auth.Admin, "/sources/pin": auth.Editor, "/import/critical": auth.Admin, "/import/list": auth.Editor,
 	"/build": auth.Editor, "/lab/run": auth.Editor, "/dupes/keep": auth.Editor, "/dupes/drop-in": auth.Editor,
 	"/vendor/update": auth.Editor, "/vendor/pin": auth.Editor, "/vendor/regenerate": auth.Editor, "/vendor/import": auth.Admin,
-	"/vendor/history": auth.Admin, "/vendor/fetch": auth.Admin, "/vendor/base": auth.Admin, "/critical/source": auth.Admin, "/critical/sync": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Admin,
+	"/vendor/history": auth.Admin, "/vendor/fetch": auth.Admin, "/vendor/base": auth.Admin, "/ws/export": auth.Admin, "/ws/import": auth.Admin, "/critical/source": auth.Admin, "/critical/sync": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Admin,
 	"/lab/accept": auth.Reviewer, "/approve": auth.Reviewer,
 	"/publish": auth.Publisher, "/lists/publish": auth.Publisher, "/editions/save": auth.Admin,
 	"/feeds/save": auth.Admin, "/feeds/run": auth.Publisher, "/forge/check": auth.Editor,

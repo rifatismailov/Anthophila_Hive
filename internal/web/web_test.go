@@ -1,8 +1,10 @@
 package web
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -944,5 +946,75 @@ func TestActionsNeedPOST(t *testing.T) {
 	}
 	if got := users(); got != before {
 		t.Fatalf("users %d -> %d", before, got)
+	}
+}
+
+func TestWorkspaceTransfer(t *testing.T) {
+	s, ts, d := setup(t)
+	// тест із файлом у сховищі — має переїхати разом з файлом
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	postForm(t, s, ts, "/own/save", url.Values{"new": {"1"}, "kind": {"org"}, "name": {"inc"}, "text": {"rule ORG_X { strings: $a = \"inc-marker\" condition: $a }"}, "action": {"save"}})
+	for k, v := range map[string]string{"csrf": sessions[ts.URL].csrf, "ws": "org", "kind": "org", "name": "inc.yar", "rule": "ORG_X", "expect": "match", "sample_kind": "document"} {
+		mw.WriteField(k, v)
+	}
+	fw, _ := mw.CreateFormFile("file", "doc.txt")
+	fw.Write([]byte("hello inc-marker"))
+	mw.Close()
+	if resp, err := sessions[ts.URL].c.Post(ts.URL+"/own/test/add", mw.FormDataContentType(), &buf); err != nil || resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("test add: %v", err)
+	}
+	postForm(t, s, ts, "/lists/add", url.Values{"kind": {"white"}, "path": {`C:\Program Files\App\app.exe`}, "comment": {"app"}})
+	// експорт
+	v := url.Values{"csrf": {sessions[ts.URL].csrf}, "ws": {"org"}}
+	resp, err := sessions[ts.URL].c.PostForm(ts.URL+"/ws/export", v)
+	if err != nil || resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "application/gzip" {
+		t.Fatalf("export: %v %d", err, resp.StatusCode)
+	}
+	arch, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	// новий простір і імпорт
+	if _, err := s.app.CreateWS(workspace.Config{Name: "copy", Visibility: "private"}, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(get(t, ts, "/vendor?ws=copy"), "Перенести простір") {
+		t.Fatal("empty workspace offers no import")
+	}
+	buf.Reset()
+	mw = multipart.NewWriter(&buf)
+	mw.WriteField("csrf", sessions[ts.URL].csrf)
+	mw.WriteField("ws", "copy")
+	fw, _ = mw.CreateFormFile("archive", "ws.tar.gz")
+	fw.Write(arch)
+	mw.Close()
+	resp, err = sessions[ts.URL].c.Post(ts.URL+"/ws/import", mw.FormDataContentType(), &buf)
+	if err != nil || resp.StatusCode != http.StatusSeeOther {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("import: %v %d %s", err, resp.StatusCode, b)
+	}
+	dst := filepath.Join(d, "data", "workspaces", "copy")
+	for _, f := range []string{"lists/whitelist.json", "rules/org/inc.yar", "tests.yaml"} {
+		a, _ := os.ReadFile(filepath.Join(d, "data", "workspaces", "org", f))
+		b, err := os.ReadFile(filepath.Join(dst, f))
+		if err != nil || !bytes.Equal(a, b) {
+			t.Fatalf("%s not transferred: %v", f, err)
+		}
+	}
+	ws, _ := s.app.WS("copy")
+	if ws.Cfg.RulesKey.Public != "" || len(ws.Cfg.Targets) != 0 {
+		t.Fatal("keys or targets transferred")
+	}
+	// підроблений архів (шлях поза простором) — ні
+	var bad bytes.Buffer
+	gz := gzip.NewWriter(&bad)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: "ws/../../evil", Mode: 0o600, Size: 1, Typeflag: tar.TypeReg})
+	tw.Write([]byte("x"))
+	tw.Close()
+	gz.Close()
+	p := filepath.Join(d, "bad.tar.gz")
+	os.WriteFile(p, bad.Bytes(), 0o600)
+	if _, _, err := s.app.ImportWS(ws, p, "t"); err == nil {
+		t.Fatal("path traversal accepted")
 	}
 }

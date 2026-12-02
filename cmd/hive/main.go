@@ -35,6 +35,8 @@ const usageText = `usage: hive <command> [options]
 
   verify   <bundle.zip | release folder | https://.../folder>   check that DocScan PCs would accept a rules package
   init     --name NAME [--visibility private|public] [--floor vX.Y.Z]   new workspace
+  ws       export --ws NAME --out FILE.tar.gz   |  ws import --ws NAME --from FILE.tar.gz
+           move a workspace to another Hive: base, vendors, decisions, own / critical rules, lists, tests, editions, feeds
   key      new --kind rules|lists --ref env:NAME|keychain:SVC/ACCT|keepassxc:DB#ENTRY
   source   add --id ID --url URL [--ref main] [--commit SHA] [--token REF]
   source   pin --id ID --ref REF            show what changes and pin the source at REF
@@ -98,7 +100,7 @@ func main() {
 		os.Exit(cmdHealth())
 	}
 	sub := ""
-	if (cmd == "key" || cmd == "source" || cmd == "import" || cmd == "target" || cmd == "rule" || cmd == "lists" || cmd == "lab" || cmd == "vendor" || cmd == "user" || cmd == "keystore" || cmd == "feeds" || cmd == "forge" || cmd == "critical") && len(args) > 0 {
+	if (cmd == "ws" || cmd == "key" || cmd == "source" || cmd == "import" || cmd == "target" || cmd == "rule" || cmd == "lists" || cmd == "lab" || cmd == "vendor" || cmd == "user" || cmd == "keystore" || cmd == "feeds" || cmd == "forge" || cmd == "critical") && len(args) > 0 {
 		sub, args = args[0], args[1:]
 		if cmd == "lab" && sub == "set" && len(args) > 0 {
 			sub, args = "set "+args[0], args[1:]
@@ -1145,6 +1147,30 @@ func run(cmd, sub string, args []string) error {
 			return err
 		}
 		fmt.Println("keystore passphrase set - keep it in the organisation's safe: without it the signing keys cannot be decrypted")
+		return nil
+
+	case "ws export", "ws import":
+		out := c.fs.String("out", "", "ws export: archive file (.tar.gz), must not exist")
+		from := c.fs.String("from", "", "ws import: archive made by hive ws export")
+		c.fs.Parse(args)
+		a, w, err := open(c)
+		if err != nil {
+			return err
+		}
+		if sub == "export" {
+			n, b, err := a.ExportWS(w, *out)
+			if err != nil {
+				os.Remove(*out)
+				return err
+			}
+			fmt.Printf("%s: workspace %s, %d files + %d test files. It holds the organisation's data (share addresses, critical rules, test documents): copy it directly (scp), not through git; delete it after the import.\n", *out, w.Cfg.Name, n, b)
+			return nil
+		}
+		n, b, err := a.ImportWS(w, *from, who)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("imported into %s: %d files, %d test files. Not imported: keys, secrets, targets, lab sets - set them up on this server.\n", w.Cfg.Name, n, b)
 		return nil
 
 	case "backup ":

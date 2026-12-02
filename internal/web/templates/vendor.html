@@ -68,17 +68,18 @@
 </section>
 {{else}}
 <p>У простору ще немає вендорних джерел.</p>
-{{if .NoSources}}<form method="post" action="/sources/add" class="stack card">{{template "hidden" $p}}
-  <p class="hint">Спершу — дерево правил DocScan (як <code>yara-docscan-rules</code>): з нього береться база; потім — імпорт налаштувань генератора нижче.</p>
-  <label>id <input name="id" value="docscan-rules" required></label>
-  <label>git URL або шлях <input name="url" required placeholder="https://github.com/rifatismailov/yara-docscan-rules.git"></label>
-  <label>гілка / тег <input name="ref" value="main"></label>
-  <button>Завантажити й закріпити</button></form>{{end}}
+{{if $p.Can.admin}}<section class="card"><h2>Перенести простір з іншого Hive</h2>
+<form method="post" action="/ws/import" enctype="multipart/form-data" class="row">{{template "hidden" $p}}
+  <input type="file" name="archive" accept=".gz,.tgz" required><button class="primary">Імпортувати</button></form>
+<p class="hint">Архів — «Налаштування → Експорт простору» на тому Hive (або <code>hive ws export</code>): база DocScan (policy), вендори
+(джерела, вибір, DROP / INFO), рішення, власні й критичні правила, білий і чорний списки, тести з файлами, редакції, стрічки.
+Ключі, секрети, цілі й набори лабораторії не переносяться — налаштуйте їх тут.</p></section>{{end}}
+<details><summary>Інакше: імпорт налаштувань з build_vendor_rules.py (старий спосіб)</summary>
 <form method="post" action="/vendor/import" class="stack card">{{template "hidden" $p}}
-  <label>build_vendor_rules.py <input name="script" required placeholder="/Users/…/yara-docscan-rules/tools/build_vendor_rules.py"></label>
-  <label>vendor-selection.txt <input name="selection" required placeholder="/Users/…/yara-docscan-rules/tools/vendor-selection.txt"></label>
-  <label>теки джерел, уже завантажені (необов'язково) <input name="from" placeholder="/Users/…/vendor-sources"></label>
-  <button class="primary">Імпортувати налаштування й згенерувати</button></form>
+  <label>build_vendor_rules.py <input name="script" required placeholder="/srv/…/tools/build_vendor_rules.py"></label>
+  <label>vendor-selection.txt <input name="selection" required placeholder="/srv/…/tools/vendor-selection.txt"></label>
+  <label>теки джерел, уже завантажені (необов'язково) <input name="from" placeholder="/srv/…/vendor-sources"></label>
+  <button>Імпортувати налаштування й згенерувати</button></form></details>
 {{end}}
 {{end}}
 {{template "foot" .}}{{end}}
