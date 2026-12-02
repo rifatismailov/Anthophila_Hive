@@ -114,8 +114,8 @@ h1 small, h2 small { color: var(--muted); font-weight: 400; }
 .card::before, .card::after {
   content: ""; position: absolute; width: 10px; height: 10px; pointer-events: none; border-style: solid;
 }
-.card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; border-color: var(--ok); }
-.card::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; border-color: var(--ok); }
+.card::before { top: 0; left: 0; border-width: 2px 0 0 2px; border-color: var(--ok); }
+.card::after { bottom: 0; right: 0; border-width: 0 2px 2px 0; border-color: var(--ok); }
 .card h2 { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
 .card h2::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
 .gate-red { border-color: rgba(255, 77, 79, .5); }
