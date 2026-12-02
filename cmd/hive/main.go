@@ -79,6 +79,7 @@ const usageText = `usage: hive <command> [options]
   user     add --name N --role viewer|editor|reviewer|publisher|admin   (password asked in the terminal)
   user     passwd --name N  |  user role --name N --role R  |  user disable|enable --name N  |  user list
   keystore init   (keystore passphrase asked in the terminal)  |  keystore list
+  keystore token --name N [--ws W --use abuse.ch|target:ID|read:ID] [--allow]   store a token (value, then passphrase)
   health                                                     the local web interface answers (Docker HEALTHCHECK)
   backup   --out FILE.tar.gz [--no-blobs] [--with-sets]        consistent copy of the data folder (keys stay encrypted)
   restore  --from FILE.tar.gz --data NEW_DIR
@@ -1116,6 +1117,36 @@ func run(cmd, sub string, args []string) error {
 		fmt.Printf("hive:%s: daily jobs may use it without the passphrase (also after restarts)\n", *name)
 		return nil
 
+	case "keystore token":
+		name := c.fs.String("name", "", "token name (hive:NAME)")
+		use := c.fs.String("use", "", "abuse.ch | target:ID (push token) | read:ID (mirror read token of the PCs); needs --ws")
+		allow := c.fs.Bool("allow", false, "let daily jobs / the mirror use it without the passphrase")
+		note := c.fs.String("note", "", "what it is for")
+		replace := c.fs.Bool("replace", false, "replace a token with that name")
+		c.fs.Parse(args)
+		a, err := c.app()
+		if err != nil {
+			return err
+		}
+		in := hive.TokenInput{Name: *name, Use: *use, Auto: *allow, Note: *note, Replace: *replace}
+		if *use != "" {
+			if in.WS, err = a.WS(*c.ws); err != nil {
+				return err
+			}
+		}
+		if in.Value, err = readSecret("token value: "); err != nil {
+			return err
+		}
+		defer secrets.Wipe(in.Value)
+		if len(in.Value) == 0 {
+			return fmt.Errorf("empty token")
+		}
+		if err := a.AddToken(in, who); err != nil {
+			return err
+		}
+		fmt.Printf("hive:%s stored%s\n", *name, map[bool]string{true: " (allowed for the schedule)", false: ""}[*allow])
+		return nil
+
 	case "keystore init", "keystore list":
 		c.fs.Parse(args)
 		a, err := c.app()
@@ -1288,15 +1319,27 @@ func confirm(prompt, want string) bool {
 		return false
 	}
 	fmt.Print(prompt)
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	line, _ := stdin.ReadString('\n')
 	return strings.TrimSpace(line) == want
 }
 
-// readSecret — пароль з терміналу без відлуння.
+// stdin — один читач на процес: кілька паролів поспіль (автоматичне встановлення, deploy/install.sh) не губляться в
+// буфері.
+var stdin = bufio.NewReader(os.Stdin)
+
+// readSecret — пароль з терміналу без відлуння; HIVE_STDIN_SECRETS=1 або без терміналу — рядок зі stdin
+// (deploy/install.sh передає згенеровані паролі конвеєром: їх немає ні в аргументах, ні в оточенні процесу).
 func readSecret(prompt string) ([]byte, error) {
 	tty, err := os.Open("/dev/tty")
-	if err != nil {
-		return nil, fmt.Errorf("a password is needed and there is no terminal")
+	if err != nil || os.Getenv("HIVE_STDIN_SECRETS") == "1" {
+		if tty != nil {
+			tty.Close()
+		}
+		line, err := stdin.ReadString('\n')
+		if err != nil && line == "" {
+			return nil, fmt.Errorf("a password is needed: no terminal and nothing on stdin")
+		}
+		return []byte(strings.TrimRight(line, "\r\n")), nil
 	}
 	defer tty.Close()
 	fmt.Fprint(os.Stderr, prompt)

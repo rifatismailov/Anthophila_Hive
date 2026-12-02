@@ -17,3 +17,4 @@ DocScan-rules*.zip
 deploy/secrets/
 deploy/tls/
 *.key
+deploy/.env
