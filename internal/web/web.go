@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rifatismailov/Anthophila_Hive/internal/feeds"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
 
@@ -895,14 +896,20 @@ func (s *Server) testRun(w http.ResponseWriter, r *http.Request) {
 
 type listsData struct {
 	White, Black *orglists.List
-	Q            string    // пошук за записами
-	Tab          string    // white | black | publish — що показано
-	WhiteRows    []listRow // що показати (усі або знайдені)
-	BlackRows    []listRow
-	Warn         map[string][]string // "white:3" -> зауваження
-	All          []lists.Warning
-	Targets      []workspace.Target
-	Confirm      *workspace.Target
+	Q            string // пошук за записами
+	Tab          string // white | black | feed | publish — що показано
+	// хеші стрічок відомого ШПЗ в останньому опублікованому чорному списку (лише перегляд)
+	FeedTotal  int
+	FeedBy     map[string]int
+	FeedAt     string
+	FeedSerial int64
+	FeedRows   []orglists.Entry // знайдені / найновіші, не більше feedShow
+	WhiteRows  []listRow        // що показати (усі або знайдені)
+	BlackRows  []listRow
+	Warn       map[string][]string // "white:3" -> зауваження
+	All        []lists.Warning
+	Targets    []workspace.Target
+	Confirm    *workspace.Target
 }
 
 // listRow — запис списку на сторінці (I — номер у списку: його бере «прибрати»).
@@ -911,6 +918,9 @@ type listRow struct {
 	E    orglists.Entry
 	Warn []string
 }
+
+// feedShow — скільки хешів стрічок показати на сторінці (решта — пошуком).
+const feedShow = 1000
 
 func listRows(kind string, l *orglists.List, q string, warn map[string][]string) []listRow {
 	q = strings.ToLower(strings.TrimSpace(q))
@@ -929,8 +939,18 @@ func (s *Server) listsPage(w http.ResponseWriter, r *http.Request, ws *workspace
 	if confirm != nil {
 		d.Tab = "publish"
 	}
-	if d.Tab != "black" && d.Tab != "publish" {
+	if d.Tab != "black" && d.Tab != "publish" && d.Tab != "feed" {
 		d.Tab = "white"
+	}
+	if snap, err := s.app.LoadFeedSnapshot(ws.Cfg.Name); err == nil && snap != nil {
+		d.FeedTotal, d.FeedAt, d.FeedSerial, d.FeedBy = len(snap.Entries), snap.At, snap.Serial, map[string]int{}
+		q := strings.ToLower(strings.TrimSpace(d.Q))
+		for _, e := range snap.Entries {
+			d.FeedBy[feeds.SourceName[e.By]]++
+			if d.Tab == "feed" && len(d.FeedRows) < feedShow && (q == "" || strings.Contains(strings.ToLower(e.SHA256+" "+e.Comment+" "+e.Added), q)) {
+				d.FeedRows = append(d.FeedRows, e)
+			}
+		}
 	}
 	var err error
 	d.White, d.Black, d.All, err = s.app.Lists(ws)

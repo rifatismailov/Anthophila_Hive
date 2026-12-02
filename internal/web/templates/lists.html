@@ -28,6 +28,7 @@
 <div class="listnav">
   <a class="tab {{if eq .Tab "white"}}on{{end}}" href="/lists?ws={{$ws}}&tab=white{{with .Q}}&q={{q .}}{{end}}">Білий список · {{len .White.Entries}}</a>
   <a class="tab {{if eq .Tab "black"}}on{{end}}" href="/lists?ws={{$ws}}&tab=black{{with .Q}}&q={{q .}}{{end}}">Чорний список · {{len .Black.Entries}}</a>
+  <a class="tab {{if eq .Tab "feed"}}on{{end}}" href="/lists?ws={{$ws}}&tab=feed{{with .Q}}&q={{q .}}{{end}}">Чорний: стрічки · {{.FeedTotal}}</a>
   <a class="tab {{if eq .Tab "publish"}}on{{end}}" href="/lists?ws={{$ws}}&tab=publish">Опублікувати{{if .All}} · ⚠ {{len .All}}{{end}}</a>
   {{if ne .Tab "publish"}}<form method="get" action="/lists"><input type="hidden" name="ws" value="{{$ws}}"><input type="hidden" name="tab" value="{{.Tab}}"><input type="search" name="q" value="{{.Q}}" placeholder="пошук: шлях, sha256, коментар"><button>Знайти</button>{{if .Q}}<a class="button" href="/lists?ws={{$ws}}&tab={{.Tab}}">×</a>{{end}}</form>{{end}}
 </div>
@@ -35,6 +36,16 @@
 <p class="hint">Білий → файл не сканується. Не може дозволяти цілу теку чи сервер. Перевірка — тим самим кодом, що й на ПК (orglists.Parse).</p></section>{{end}}
 {{if eq .Tab "black"}}<section class="card fill"><h2>Чорний список (blacklist.json) — {{len .Black.Entries}}</h2>{{template "listtable" (list4 $p "black" .BlackRows (len .Black.Entries))}}
 <p class="hint">Порядок на ПК: чорний sha256 → білий → чорний path / lnk_target. Тут — записи організації; хеші зі Стрічок додаються під час публікації.</p></section>{{end}}
+{{if eq .Tab "feed"}}<section class="card fill"><h2>Чорний список: хеші зі стрічок — {{.FeedTotal}}</h2>
+<p>{{range $k, $v := .FeedBy}}<b>{{$k}}</b> {{$v}} · {{end}}{{if .FeedSerial}}опубліковано {{.FeedAt}}, serial {{.FeedSerial}}{{else}}ще не публікувалось{{end}}
+· <a href="/feeds?ws={{$ws}}">Стрічки</a></p>
+{{if .FeedTotal}}<p class="hint">Показано {{len .FeedRows}}{{if lt (len .FeedRows) .FeedTotal}} (найновіші; решта — пошуком за sha256, родиною, датою){{end}}.</p>{{end}}
+<div class="scroll"><table class="lists"><tr><th>sha256</th><th>джерело · родина · тип</th><th class="nw">вперше</th></tr>
+{{range .FeedRows}}<tr><td><code class="copy">{{.SHA256}}</code></td><td>{{.Comment}}</td><td class="nw"><small>{{.Added}}</small></td></tr>
+{{else}}<tr><td colspan="3">{{if $p.Data.Q}}нічого не знайдено{{else}}порожньо — Стрічки → Запустити зараз (після першої публікації списків){{end}}</td></tr>{{end}}
+</table></div>
+<p class="hint">Хеші відомого ШПЗ з abuse.ch, перевірені на «відомо чистий» (CIRCL). Додаються до чорного списку під час публікації
+після записів організації; хеш з білого списку тут не з'являється. Прибрати хибний — винятки в налаштуваннях Стрічок.</p></section>{{end}}
 {{if eq .Tab "publish"}}
 <section class="card" id="publish"><h2>Підписати й опублікувати</h2>
 {{if .Confirm}}
