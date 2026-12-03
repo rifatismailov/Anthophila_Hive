@@ -317,8 +317,6 @@ func (s *Server) keysToken(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := "збережено як hive:" + in.Name
 	switch {
-	case in.Use == "abuse.ch":
-		msg += "; стрічки простору беруть його (Стрічки)"
 	case strings.HasPrefix(in.Use, "target:"):
 		msg += "; токен запису цілі " + strings.TrimPrefix(in.Use, "target:")
 	}

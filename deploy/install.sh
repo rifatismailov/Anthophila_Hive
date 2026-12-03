@@ -10,7 +10,7 @@
 set -euo pipefail
 
 IMPORT_KEY="${HIVE_IMPORT_KEY:-}"
-COMPANY="" IP="" PORT=443 DNS="" FLOOR="v1.0.9" IMPORT="" RESET=0 ABUSE_KEY="${ABUSE_KEY:-}" BUILD=1 FOUR_EYES=0
+COMPANY="" IP="" PORT=443 DNS="" FLOOR="v1.0.9" IMPORT="" RESET=0 BUILD=1 FOUR_EYES=0
 usage() {
   sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
@@ -23,7 +23,6 @@ usage() {
   --import FILE      архів простору з іншого Hive (Налаштування -> Експорт простору / hive ws export);
                      зашифрований *.enc (transfer/workspace.tar.gz.enc) — з --import-key
   --import-key KEY   пароль зашифрованого архіву
-  --abuse-key KEY    Auth-Key abuse.ch для щоденного чорного списку (або змінна ABUSE_KEY)
   --no-build         не збирати перший реліз
   --four-eyes        «чотири ока»: публікує не той, хто зібрав
   --reset            СТЕРТИ наявні дані Hive (том hive-data) і встановити заново
@@ -39,7 +38,6 @@ while [ $# -gt 0 ]; do
     --floor) FLOOR="$2"; shift 2 ;;
     --import) IMPORT="$2"; shift 2 ;;
     --import-key) IMPORT_KEY="$2"; shift 2 ;;
-    --abuse-key) ABUSE_KEY="$2"; shift 2 ;;
     --no-build) BUILD=0; shift ;;
     --four-eyes) FOUR_EYES=1; shift ;;
     --reset) RESET=1; shift ;;
@@ -106,7 +104,7 @@ gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 # ------------------------------------------------------------------ 1. теки, мережа
 say "1/9 Теки і адреса"
 if [ -z "$LOCAL" ]; then
-  mkdir -p /srv/hive/logs /srv/hive-sets "$ROOT/deploy/tls" "$ROOT/deploy/secrets"
+  mkdir -p /srv/hive/logs "$ROOT/deploy/tls" "$ROOT/deploy/secrets"
   chown 10001:10001 /srv/hive/logs && chmod 0750 /srv/hive/logs
   printf 'HIVE_BIND=%s\nHIVE_PORT=%s\n' "$IP" "$PORT" > "$ROOT/deploy/.env"
   chmod 0644 "$ROOT/deploy/.env"
@@ -187,7 +185,7 @@ if [ -n "$IMPORT" ]; then
     install -m 0644 "$IMPORT" "$IMPORT_TMP/ws.tar.gz"
     hive ws import --ws "$COMPANY" --from /import/ws.tar.gz
   fi
-  ok "перенесено з архіву: списки, критичні й власні правила, тести, стрічки"
+  ok "перенесено з архіву: винятки, критичні й власні правила, тести (старі стрічки, чорний список і лабораторія — пропущено)"
 fi
 out="$(printf '%s\n' "$KS_PW" | hive key new --ws "$COMPANY" --kind rules --ref "hive:$COMPANY-rules")"
 RULES_PUB="$(printf '%s\n' "$out" | grep -o -m1 'ed25519:[A-Za-z0-9+/=]*' || true)"
@@ -196,15 +194,9 @@ LISTS_PUB="$(printf '%s\n' "$out" | grep -o -m1 'ed25519:[A-Za-z0-9+/=]*' || tru
 [ -n "$RULES_PUB" ] && [ -n "$LISTS_PUB" ] || die "ключі підпису не створено"
 ok "ключ правил $RULES_PUB"
 ok "ключ списків $LISTS_PUB"
-# щоденний чорний список підписується без людини — лише ключем списків (ключ правил — ніколи)
-printf '%s\n' "$KS_PW" | hive keystore allow --name "$COMPANY-lists" >/dev/null
 hive target add --ws "$COMPANY" --id pcs --kind editions-folder --path "$DATA_IN/publish/editions" >/dev/null
 printf '%s\n%s\n' "$MIRROR_TOKEN" "$KS_PW" | hive keystore token --ws "$COMPANY" --name mirror-pcs --use read:pcs --allow >/dev/null
 ok "ціль pcs (дзеркало для ПК) з токеном читання"
-if [ -n "$ABUSE_KEY" ]; then
-  printf '%s\n%s\n' "$ABUSE_KEY" "$KS_PW" | hive keystore token --ws "$COMPANY" --name abuse.ch --use abuse.ch --allow >/dev/null
-  ok "ключ abuse.ch (щоденний чорний список о 03:00)"
-fi
 
 # ------------------------------------------------------------------ 7. правила, перший реліз
 say "7/9 Вендорні правила і перший реліз"
@@ -287,10 +279,10 @@ Anthophila Hive — $COMPANY ($(date -u +%Y-%m-%dT%H:%MZ))
   програма: дзеркало      https://github.com/rifatismailov/yara-docscan/releases/latest/download
   правила: дзеркало       https://pc:$MIRROR_TOKEN@${URL#https://}/mirror/pcs/nocrit-black
                           (токен — пароль в адресі; з критичними правилами — /full замість /nocrit-black)
-  списки:  дзеркало       $URL/mirror/pcs/lists
-  списки:  токен          $MIRROR_TOKEN
+  винятки: дзеркало       $URL/mirror/pcs/lists
+  винятки: токен          $MIRROR_TOKEN
   ключ організації        $RULES_PUB      (Правила -> «Ключі організації»; updater.json extra_public_keys)
-  ключ списків            $LISTS_PUB      (Списки -> «Ключі списків»; updater.json lists.public_keys)
+  ключ списків            $LISTS_PUB      (Винятки -> «Ключі списків»; updater.json lists.public_keys)
   сертифікат на ПК        Import-Certificate -FilePath hive-ca.crt -CertStoreLocation Cert:\LocalMachine\Root
   скрипт для ПК           $OUT/$COMPANY-pc-setup.ps1
                           (сертифікат, адреси, токен, ключі — уже всередині; на ПК від адміністратора:
@@ -299,7 +291,7 @@ Anthophila Hive — $COMPANY ($(date -u +%Y-%m-%dT%H:%MZ))
 
 ДАЛІ
   1. Відкрийте $URL/ -> Релізи -> ${REL:-зберіть реліз} -> Опублікувати в pcs.
-  2. Списки -> Опублікувати -> pcs (білий і чорний список).
+  2. Винятки -> Опублікувати -> pcs (whitelist.json; якщо винятків немає — можна пропустити).
   3. Профіль -> увімкніть одноразові коди (TOTP) для admin.
 EOF
 chmod 0600 "$CRED"

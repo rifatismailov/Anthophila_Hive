@@ -17,8 +17,8 @@ type EditionLists struct {
 	Lists []*lists.Signed
 }
 
-// ListsUpdate — оновлення лише списків у цілі редакцій (щоденний чорний список зі стрічок): пакети правил,
-// README і решта файлів лишаються як є; Root — додаткові файли в корені (status.json).
+// ListsUpdate — оновлення лише винятків у цілі редакцій: пакети правил, README і решта файлів лишаються як є;
+// Root — додаткові файли в корені.
 type ListsUpdate struct {
 	Workspace string
 	ListsKey  string
@@ -71,6 +71,16 @@ func EditionsLists(ws workspace.Config, t workspace.Target, in ListsUpdate, cur 
 				}
 			}
 		}
+		// чорний список старих версій DocScan — прибрати з усіх тек редакцій цілі (і тих, що без винятків)
+		if ents, err := os.ReadDir(t.Path); err == nil {
+			for _, x := range ents {
+				if x.IsDir() && !strings.HasPrefix(x.Name(), ".") {
+					for _, n := range obsoleteLists {
+						os.Remove(filepath.Join(t.Path, x.Name(), n))
+					}
+				}
+			}
+		}
 		for n, b := range in.Root {
 			if err := writeReplace(filepath.Join(t.Path, n), b); err != nil {
 				return nil, err
@@ -103,6 +113,13 @@ func EditionsLists(ws workspace.Config, t workspace.Target, in ListsUpdate, cur 
 					return nil, err
 				}
 				files[n] = b
+			}
+		}
+		for n := range files { // чорний список старих версій DocScan — з усіх тек редакцій
+			for _, o := range obsoleteLists {
+				if strings.HasSuffix(n, "/"+o) && strings.Count(n, "/") == 1 {
+					delete(files, n)
+				}
 			}
 		}
 		for _, ed := range in.Editions {

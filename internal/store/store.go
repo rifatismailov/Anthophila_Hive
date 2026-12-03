@@ -33,15 +33,6 @@ CREATE TABLE IF NOT EXISTS publications (
   ws TEXT NOT NULL, what TEXT NOT NULL, version TEXT NOT NULL, target TEXT NOT NULL,
   at TEXT NOT NULL, by TEXT NOT NULL, location TEXT NOT NULL, result TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS lab_sets (
-  id TEXT PRIMARY KEY, kind TEXT NOT NULL, mode TEXT NOT NULL, path TEXT NOT NULL, confidential INTEGER NOT NULL,
-  files INTEGER NOT NULL, bytes INTEGER NOT NULL, added TEXT NOT NULL, by TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS lab_runs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, ws TEXT NOT NULL, candidate TEXT NOT NULL, cand_sha TEXT NOT NULL,
-  baseline TEXT NOT NULL, base_sha TEXT NOT NULL, mode TEXT NOT NULL, created TEXT NOT NULL, result TEXT NOT NULL,
-  report TEXT NOT NULL, by TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS vendor_history (
   ws TEXT NOT NULL, origin TEXT NOT NULL, rev TEXT NOT NULL, date TEXT NOT NULL, subject TEXT NOT NULL, counts TEXT NOT NULL,
   PRIMARY KEY (ws, origin, rev)
@@ -75,7 +66,6 @@ func Open(path string) (*DB, error) {
 	db.Exec(`ALTER TABLE releases ADD COLUMN built_by TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`CREATE TABLE IF NOT EXISTS approvals (ws TEXT NOT NULL, version TEXT NOT NULL, pkg_sha TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, note TEXT NOT NULL)`)
 	d := &DB{db}
-	d.feedSchema()
 	return d, nil
 }
 
@@ -329,100 +319,6 @@ func (d *DB) AllRules(ws string) ([]Rule, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
-}
-
-// LabSet — набір лабораторії (спільний для всіх просторів Hive).
-type LabSet struct {
-	ID, Kind, Mode, Path string
-	Confidential         bool
-	Files                int
-	Bytes                int64
-	Added, By            string
-}
-
-// PutLabSet — записати набір.
-func (d *DB) PutLabSet(s LabSet) error {
-	_, err := d.Exec(`INSERT OR REPLACE INTO lab_sets VALUES (?,?,?,?,?,?,?,?,?)`, s.ID, s.Kind, s.Mode, s.Path, s.Confidential, s.Files, s.Bytes, s.Added, s.By)
-	return err
-}
-
-// DeleteLabSet — прибрати набір.
-func (d *DB) DeleteLabSet(id string) error {
-	_, err := d.Exec(`DELETE FROM lab_sets WHERE id=?`, id)
-	return err
-}
-
-// LabSets — усі набори.
-func (d *DB) LabSets() ([]LabSet, error) {
-	rows, err := d.Query(`SELECT id,kind,mode,path,confidential,files,bytes,added,by FROM lab_sets ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []LabSet
-	for rows.Next() {
-		var s LabSet
-		rows.Scan(&s.ID, &s.Kind, &s.Mode, &s.Path, &s.Confidential, &s.Files, &s.Bytes, &s.Added, &s.By)
-		out = append(out, s)
-	}
-	return out, rows.Err()
-}
-
-// LabRun — прогін лабораторії (report — шлях до звіту JSON у теці даних).
-type LabRun struct {
-	ID                      int64
-	WS, Candidate, CandSHA  string
-	Baseline, BaseSHA, Mode string
-	Created                 time.Time
-	Result, Report, By      string
-}
-
-// AddLabRun — записати прогін; повертає id.
-func (d *DB) AddLabRun(r LabRun) (int64, error) {
-	res, err := d.Exec(`INSERT INTO lab_runs (ws,candidate,cand_sha,baseline,base_sha,mode,created,result,report,by) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		r.WS, r.Candidate, r.CandSHA, r.Baseline, r.BaseSHA, r.Mode, r.Created.UTC().Format(time.RFC3339), r.Result, r.Report, r.By)
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
-}
-
-// SetLabRunResult — новий результат (після прийняття спрацювання).
-func (d *DB) SetLabRunResult(id int64, result string) error {
-	_, err := d.Exec(`UPDATE lab_runs SET result=? WHERE id=?`, result, id)
-	return err
-}
-
-// LabRuns — прогони простору, новіші першими.
-func (d *DB) LabRuns(ws string) ([]LabRun, error) {
-	rows, err := d.Query(`SELECT id,ws,candidate,cand_sha,baseline,base_sha,mode,created,result,report,by FROM lab_runs WHERE ws=? ORDER BY id DESC`, ws)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []LabRun
-	for rows.Next() {
-		var r LabRun
-		var c string
-		rows.Scan(&r.ID, &r.WS, &r.Candidate, &r.CandSHA, &r.Baseline, &r.BaseSHA, &r.Mode, &c, &r.Result, &r.Report, &r.By)
-		r.Created, _ = time.Parse(time.RFC3339, c)
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-// LabRunByID — один прогін.
-func (d *DB) LabRunByID(ws string, id int64) (*LabRun, error) {
-	rs, err := d.LabRuns(ws)
-	if err != nil {
-		return nil, err
-	}
-	for i := range rs {
-		if rs[i].ID == id {
-			return &rs[i], nil
-		}
-	}
-	return nil, fmt.Errorf("no lab run %d", id)
 }
 
 // StaleRules — скільки правил простору проіндексовано без хешів дублікатів (старий формат індексу).

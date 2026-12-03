@@ -48,9 +48,6 @@ func TestCanonicalRejectsWhatPCsReject(t *testing.T) {
 	if _, _, err := Canonical(bad, "white"); err == nil || !strings.Contains(err.Error(), "every file of a folder") {
 		t.Fatalf("got %v", err)
 	}
-	if _, _, err := Canonical(bad, "black"); err != nil {
-		t.Fatalf("black list: %v", err)
-	}
 }
 
 func TestWarnings(t *testing.T) {
@@ -59,14 +56,13 @@ func TestWarnings(t *testing.T) {
 		{Path: `C:\Tools\setup.exe`, Comment: "setup"},
 		{SHA256: strings.Repeat("1", 64)},
 	}}
-	black := &orglists.List{Schema: 1, Entries: []orglists.Entry{{SHA256: strings.Repeat("1", 64), Comment: "bad"}}}
-	ws := Warnings(white, black)
+	ws := Warnings(white)
 	var all []string
 	for _, w := range ws {
 		all = append(all, w.Text)
 	}
 	s := strings.Join(all, "\n")
-	for _, want := range []string{"схожий на файл", "БУДЬ-ЯКИЙ файл", "немає comment", "чорний за sha256"} {
+	for _, want := range []string{"схожий на файл", "БУДЬ-ЯКИЙ файл", "немає comment"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no warning %q in:\n%s", want, s)
 		}

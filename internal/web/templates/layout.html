@@ -19,11 +19,9 @@
     <a href="/own{{template "wsq" .}}" {{if hasPrefix .Path "/own"}}class="on"{{end}}>✎ Власні правила</a>
     <a href="/dupes{{template "wsq" .}}" {{if eq .Path "/dupes"}}class="on"{{end}}>⧉ Дублікати</a>
     <div class="grp">control</div>
-    <a href="/lab{{template "wsq" .}}" {{if hasPrefix .Path "/lab"}}class="on"{{end}}>⌬ Лабораторія</a>
-    <a href="/lists{{template "wsq" .}}" {{if hasPrefix .Path "/lists"}}class="on"{{end}}>☰ Списки</a>
+    <a href="/lists{{template "wsq" .}}" {{if hasPrefix .Path "/lists"}}class="on"{{end}}>☰ Винятки</a>
     <a href="/releases{{template "wsq" .}}" {{if or (eq .Path "/releases") (eq .Path "/release") (eq .Path "/publish")}}class="on"{{end}}>⬢ Релізи</a>
     <a href="/editions{{template "wsq" .}}" {{if hasPrefix .Path "/editions"}}class="on"{{end}}>◈ Редакції</a>
-    <a href="/feeds{{template "wsq" .}}" {{if or (hasPrefix .Path "/feeds") (hasPrefix .Path "/forge")}}class="on"{{end}}>☣ Стрічки</a>
     <div class="grp">system</div>
     <a href="/settings{{template "wsq" .}}" {{if eq .Path "/settings"}}class="on"{{end}}>⚙ Налаштування</a>
     <a href="/keys{{template "wsq" .}}" {{if eq .Path "/keys"}}class="on"{{end}}>⚿ Ключі</a>
@@ -34,7 +32,6 @@
   <div class="sysbox">
     <div class="st {{if .Tools}}ok{{else}}bad{{end}}">● {{if .Tools}}SYSTEM ONLINE{{else}}DOCSCAN YARA MISSING{{end}}</div>
     <div>yara: <b class="{{if .Tools}}ok{{else}}bad{{end}}">{{if .Tools}}docscan{{else}}—{{end}}</b></div>
-    <div>sandbox: <b class="{{if .Sandbox}}ok{{else}}amber{{end}}">{{if .Sandbox}}{{.Sandbox}}{{else}}none{{end}}</b></div>
     <div>keystore: <b class="{{if .KeysOK}}ok{{else}}amber{{end}}">{{if .KeysOK}}sealed{{else}}not set{{end}}</b></div>
   </div>
   {{if .User}}<div class="me">

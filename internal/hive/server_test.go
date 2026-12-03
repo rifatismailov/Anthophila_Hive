@@ -93,11 +93,11 @@ func TestBackupRestore(t *testing.T) {
 	}
 	a.Auth.Add("admin", 5, "the admin password")
 	out := filepath.Join(d, "backup.tar.gz")
-	n, err := a.Backup(out, true, false)
+	n, err := a.Backup(out, true)
 	if err != nil || n == 0 {
 		t.Fatalf("%d %v", n, err)
 	}
-	if _, err := a.Backup(out, true, false); err == nil {
+	if _, err := a.Backup(out, true); err == nil {
 		t.Fatal("backup overwrote an existing file")
 	}
 	b, _ := os.ReadFile(out)

@@ -1,4 +1,6 @@
-package feeds
+// Package forge — дзеркало релізів github.com/YARAHQ/yara-forge як ВХІД для збирання правил (vendor-джерело
+// yara-forge), а не для ПК: правила DocScan проходять відбір і підпис у Hive.
+package forge
 
 import (
 	"crypto/sha256"
@@ -15,36 +17,33 @@ import (
 	"time"
 )
 
-// YARA-Forge — дзеркало релізів github.com/YARAHQ/yara-forge як ВХІД для збирання правил (vendor-джерело
-// yara-forge), а не для ПК: правила DocScan проходять відбір, лабораторію і підпис у Hive.
-
-// ForgeAsset — файл релізу в дзеркалі.
-type ForgeAsset struct {
+// Asset — файл релізу в дзеркалі.
+type Asset struct {
 	Name   string `json:"name"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
 }
 
-// ForgeRelease — реліз у дзеркалі.
-type ForgeRelease struct {
-	Tag       string       `json:"tag"`
-	Published string       `json:"published"` // дата релізу на GitHub
-	Mirrored  string       `json:"mirrored"`  // коли забрано в Hive
-	Assets    []ForgeAsset `json:"assets"`
+// Release — реліз у дзеркалі.
+type Release struct {
+	Tag       string  `json:"tag"`
+	Published string  `json:"published"` // дата релізу на GitHub
+	Mirrored  string  `json:"mirrored"`  // коли забрано в Hive
+	Assets    []Asset `json:"assets"`
 }
 
 // forgeWanted — core / extended / full + журнал збирання.
 var forgeWanted = regexp.MustCompile(`^(yara-forge-rules-(core|extended|full)\.zip|yara-forge-log\.txt)$`)
 
-// ForgeMirror — тека дзеркала: <Dir>/<tag>/<файли> + <Dir>/<tag>/release.json.
-type ForgeMirror struct {
+// Mirror — тека дзеркала: <Dir>/<tag>/<файли> + <Dir>/<tag>/release.json.
+type Mirror struct {
 	Dir       string
 	Endpoint  string // GitHub API releases/latest
 	Client    *http.Client
 	UserAgent string
 }
 
-func (m *ForgeMirror) client() *http.Client {
+func (m *Mirror) client() *http.Client {
 	if m.Client != nil {
 		return m.Client
 	}
@@ -54,7 +53,7 @@ func (m *ForgeMirror) client() *http.Client {
 var tagRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 // Releases — релізи в дзеркалі, найновіші першими.
-func (m *ForgeMirror) Releases() ([]ForgeRelease, error) {
+func (m *Mirror) Releases() ([]Release, error) {
 	ents, err := os.ReadDir(m.Dir)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -62,13 +61,13 @@ func (m *ForgeMirror) Releases() ([]ForgeRelease, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []ForgeRelease
+	var out []Release
 	for _, e := range ents {
 		b, err := os.ReadFile(filepath.Join(m.Dir, e.Name(), "release.json"))
 		if err != nil {
 			continue
 		}
-		var r ForgeRelease
+		var r Release
 		if json.Unmarshal(b, &r) == nil && r.Tag == e.Name() {
 			out = append(out, r)
 		}
@@ -78,7 +77,7 @@ func (m *ForgeMirror) Releases() ([]ForgeRelease, error) {
 }
 
 // File — шлях до файлу релізу в дзеркалі (лише відомі імена).
-func (m *ForgeMirror) File(tag, name string) (string, error) {
+func (m *Mirror) File(tag, name string) (string, error) {
 	if !tagRe.MatchString(tag) || !forgeWanted.MatchString(name) {
 		return "", fmt.Errorf("no such file")
 	}
@@ -90,7 +89,7 @@ func (m *ForgeMirror) File(tag, name string) (string, error) {
 }
 
 // Check — останній реліз на GitHub; новий — завантажити в дзеркало. Повертає реліз і чи він новий.
-func (m *ForgeMirror) Check() (*ForgeRelease, bool, error) {
+func (m *Mirror) Check() (*Release, bool, error) {
 	req, err := http.NewRequest("GET", m.Endpoint, nil)
 	if err != nil {
 		return nil, false, err
@@ -123,7 +122,7 @@ func (m *ForgeMirror) Check() (*ForgeRelease, bool, error) {
 		return nil, false, fmt.Errorf("YARA-Forge: unexpected tag %q", gh.Tag)
 	}
 	if b, err := os.ReadFile(filepath.Join(m.Dir, gh.Tag, "release.json")); err == nil {
-		var r ForgeRelease
+		var r Release
 		if json.Unmarshal(b, &r) == nil {
 			return &r, false, nil
 		}
@@ -133,7 +132,7 @@ func (m *ForgeMirror) Check() (*ForgeRelease, bool, error) {
 		return nil, false, err
 	}
 	defer os.RemoveAll(tmp)
-	rel := &ForgeRelease{Tag: gh.Tag, Published: gh.Published, Mirrored: time.Now().UTC().Format(time.RFC3339)}
+	rel := &Release{Tag: gh.Tag, Published: gh.Published, Mirrored: time.Now().UTC().Format(time.RFC3339)}
 	for _, a := range gh.Assets {
 		if !forgeWanted.MatchString(a.Name) {
 			continue
@@ -162,30 +161,30 @@ func (m *ForgeMirror) Check() (*ForgeRelease, bool, error) {
 	return rel, true, nil
 }
 
-func (m *ForgeMirror) dirOrCreate() string {
+func (m *Mirror) dirOrCreate() string {
 	os.MkdirAll(m.Dir, 0o755)
 	return m.Dir
 }
 
-func (m *ForgeMirror) download(u, dst string) (ForgeAsset, error) {
+func (m *Mirror) download(u, dst string) (Asset, error) {
 	req, err := http.NewRequest("GET", u, nil)
 	if err != nil {
-		return ForgeAsset{}, err
+		return Asset{}, err
 	}
 	if m.UserAgent != "" {
 		req.Header.Set("User-Agent", m.UserAgent)
 	}
 	resp, err := m.client().Do(req)
 	if err != nil {
-		return ForgeAsset{}, err
+		return Asset{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return ForgeAsset{}, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return Asset{}, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	f, err := os.Create(dst)
 	if err != nil {
-		return ForgeAsset{}, err
+		return Asset{}, err
 	}
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, 2<<30))
@@ -193,7 +192,10 @@ func (m *ForgeMirror) download(u, dst string) (ForgeAsset, error) {
 		err = cerr
 	}
 	if err != nil {
-		return ForgeAsset{}, err
+		return Asset{}, err
 	}
-	return ForgeAsset{Size: n, SHA256: hex.EncodeToString(h.Sum(nil))}, nil
+	return Asset{Size: n, SHA256: hex.EncodeToString(h.Sum(nil))}, nil
 }
+
+// DefaultEndpoint — GitHub API: останній реліз YARA-Forge.
+const DefaultEndpoint = "https://api.github.com/repos/YARAHQ/yara-forge/releases/latest"

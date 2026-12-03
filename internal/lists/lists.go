@@ -1,4 +1,4 @@
-// Package lists — білий і чорний списки організації (whitelist.json / blacklist.json).
+// Package lists — винятки організації (whitelist.json). Чорного списку DocScan більше не має (v1.0.11).
 //
 // Перевірка — тим самим кодом, що на ПК (orglists.Parse, дослівна копія з DocScan). Підпис — як
 // docscan-updater -SignList (updater/listsign.go: signList): Parse → новий serial → байти файлу → ed25519 саме цих
@@ -24,16 +24,11 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/orglists"
 )
 
-// Kinds — вид списку -> ім'я файлу.
-var Kinds = []struct{ Kind, File string }{{"white", "whitelist.json"}, {"black", "blacklist.json"}}
+// Kinds — вид списку -> ім'я файлу (лише винятки; "white" — назва виду, як у файлі whitelist.json).
+var Kinds = []struct{ Kind, File string }{{"white", "whitelist.json"}}
 
 // FileName — ім'я файлу списку.
-func FileName(kind string) string {
-	if kind == "white" {
-		return "whitelist.json"
-	}
-	return "blacklist.json"
-}
+func FileName(kind string) string { return "whitelist.json" }
 
 // MaxSize — updater бере список не більший за 8 МіБ (updater/lists.go: fetchOpt(…, 8<<20)).
 const MaxSize = 8 << 20
@@ -47,7 +42,7 @@ func Load(dir, kind string) (*orglists.List, error) {
 	if err != nil {
 		return nil, err
 	}
-	return orglists.Parse(b, kind)
+	return orglists.Parse(b)
 }
 
 // Canonical — байти списку: Parse (нормалізація записів) → один запис на рядок (як encodeList у
@@ -63,7 +58,7 @@ func CanonicalMax(l *orglists.List, kind string, max int64) ([]byte, *orglists.L
 	if err != nil {
 		return nil, nil, err
 	}
-	n, err := orglists.Parse(raw, kind)
+	n, err := orglists.Parse(raw)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -213,7 +208,7 @@ func VerifySignedMax(data, sig []byte, kind string, keys []string, prev, max int
 	if err != nil {
 		return nil, "", err
 	}
-	l, err := orglists.Parse(data, kind)
+	l, err := orglists.Parse(data)
 	if err != nil {
 		return nil, kid, fmt.Errorf("signed, but not a valid list: %w", err)
 	}
@@ -237,7 +232,7 @@ func SHA256(r io.Reader) (string, error) {
 
 // Warning — зауваження, що не блокує (людина вирішує).
 type Warning struct {
-	Kind  string // white | black
+	Kind  string // white
 	Index int    // номер запису (-1 — весь список)
 	Text  string
 }
@@ -245,48 +240,30 @@ type Warning struct {
 var fileLike = regexp.MustCompile(`\.[A-Za-z0-9]{1,5}$`)
 
 // Warnings — те, що orglists.Parse пропускає, але що майже напевно помилка (PLAN.md F5) або послаблення захисту.
-func Warnings(white, black *orglists.List) []Warning {
+func Warnings(white *orglists.List) []Warning {
 	var w []Warning
-	for _, x := range []struct {
-		kind string
-		l    *orglists.List
-	}{{"white", white}, {"black", black}} {
-		if x.l == nil {
-			continue
-		}
-		seen := map[string]int{}
-		for i, e := range x.l.Entries {
-			if t := strings.TrimRight(strings.ReplaceAll(e.LnkTarget, "/", `\`), `\`); t != "" {
-				last := t[strings.LastIndex(t, `\`)+1:]
-				if fileLike.MatchString(last) {
-					w = append(w, Warning{x.kind, i, fmt.Sprintf("lnk_target %q схожий на файл: це тека-префікс (\\\\сервер\\шара\\тека\\), ціль ярлика %s з ним не збігається — запис не спрацює", e.LnkTarget, last)})
-				}
-			}
-			if x.kind == "white" && e.Path != "" && e.SHA256 == "" && e.LnkTarget == "" {
-				w = append(w, Warning{x.kind, i, fmt.Sprintf("маска %q без sha256 / lnk_target пропускає БУДЬ-ЯКИЙ файл з такою назвою в такій теці без перевірки", e.Path)})
-			}
-			if strings.TrimSpace(e.Comment) == "" {
-				w = append(w, Warning{x.kind, i, "немає comment: навіщо цей запис?"})
-			}
-			k := strings.ToLower(e.Path + "|" + e.LnkTarget + "|" + e.SHA256)
-			if j, ok := seen[k]; ok {
-				w = append(w, Warning{x.kind, i, fmt.Sprintf("повтор запису %d", j)})
-			}
-			seen[k] = i
-		}
+	if white == nil {
+		return nil
 	}
-	if white != nil && black != nil {
-		bl := map[string]int{}
-		for i, e := range black.Entries {
-			if e.SHA256 != "" {
-				bl[strings.ToLower(e.SHA256)] = i
+	seen := map[string]int{}
+	for i, e := range white.Entries {
+		if t := strings.TrimRight(strings.ReplaceAll(e.LnkTarget, "/", `\`), `\`); t != "" {
+			last := t[strings.LastIndex(t, `\`)+1:]
+			if fileLike.MatchString(last) {
+				w = append(w, Warning{"white", i, fmt.Sprintf("lnk_target %q схожий на файл: це тека-префікс (\\\\сервер\\шара\\тека\\), ціль ярлика %s з ним не збігається — запис не спрацює", e.LnkTarget, last)})
 			}
 		}
-		for i, e := range white.Entries {
-			if j, ok := bl[strings.ToLower(e.SHA256)]; ok && e.SHA256 != "" {
-				w = append(w, Warning{"white", i, fmt.Sprintf("той самий sha256 у чорному списку (запис %d): чорний за sha256 перемагає — файл завжди в карантині", j)})
-			}
+		if e.Path != "" && e.SHA256 == "" && e.LnkTarget == "" {
+			w = append(w, Warning{"white", i, fmt.Sprintf("маска %q без sha256 / lnk_target пропускає БУДЬ-ЯКИЙ файл з такою назвою в такій теці без перевірки", e.Path)})
 		}
+		if strings.TrimSpace(e.Comment) == "" {
+			w = append(w, Warning{"white", i, "немає comment: навіщо цей запис?"})
+		}
+		k := strings.ToLower(e.Path + "|" + e.LnkTarget + "|" + e.SHA256)
+		if j, ok := seen[k]; ok {
+			w = append(w, Warning{"white", i, fmt.Sprintf("повтор запису %d", j)})
+		}
+		seen[k] = i
 	}
 	return w
 }

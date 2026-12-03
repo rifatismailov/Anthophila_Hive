@@ -60,3 +60,69 @@ func TestRefusesBinaries(t *testing.T) {
 		t.Fatalf("own files %v", got)
 	}
 }
+
+// hive.yaml старого Hive (лабораторія, стрічки, чорний список у редакціях) відкривається; старе відкидається і
+// зникає з файлу при наступному збереженні.
+func TestOpenLegacyConfig(t *testing.T) {
+	d := filepath.Join(t.TempDir(), "org")
+	if _, err := Create(d, Config{Name: "org", Visibility: "private"}); err != nil {
+		t.Fatal(err)
+	}
+	old := `name: org
+visibility: private
+rules_key: {}
+lists_key: {}
+lab:
+  sets:
+    - clean
+  mode: fast
+  slower_yellow: 30
+  slower_red: 100
+feeds:
+  enabled: true
+  auth_key: hive:abuse_ch
+  schedule: "03:00"
+  known_good: true
+  sources:
+    - name: threatfox
+      "off": true
+  exceptions:
+    abababababababababababababababababababababababababababababababab: FP
+editions:
+  - id: full
+    title: Повна
+    rules: true
+    critical: true
+    white: true
+    black: true
+  - id: nocrit-black
+    title: Без критичних
+    rules: true
+    black: true
+  - id: black-only
+    title: Лише чорний
+    black: true
+`
+	if err := os.WriteFile(filepath.Join(d, "hive.yaml"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, err := Open(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w.Cfg.Editions) != 2 || w.Cfg.Editions[0].Black || w.Cfg.Editions[1].ID != "nocrit-black" || !w.Cfg.Editions[0].White {
+		t.Fatalf("editions %+v", w.Cfg.Editions)
+	}
+	if err := w.SaveConfig(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(d, "hive.yaml"))
+	for _, x := range []string{"lab:", "feeds:", "black:", "abuse_ch", "black-only"} {
+		if strings.Contains(string(b), x) {
+			t.Fatalf("%q left in hive.yaml:\n%s", x, b)
+		}
+	}
+	if _, err := Open(d); err != nil {
+		t.Fatal(err)
+	}
+}

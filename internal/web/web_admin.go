@@ -2,22 +2,17 @@ package web
 
 import (
 	"fmt"
-	"mime/multipart"
 	"net/http"
 	"strings"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/contract"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
-	"github.com/rifatismailov/Anthophila_Hive/internal/lab"
-	"github.com/rifatismailov/Anthophila_Hive/internal/store"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 )
 
-func (s *Server) labRoutes() map[string]func(http.ResponseWriter, *http.Request) {
+func (s *Server) adminRoutes() map[string]func(http.ResponseWriter, *http.Request) {
 	return map[string]func(http.ResponseWriter, *http.Request){
-		"/lab": s.labPage, "/lab/set/add": s.labSetAdd, "/lab/set/remove": s.labSetRemove, "/lab/set/files": s.labSetFiles, "/lab/set/file/remove": s.labSetFileRemove, "/lab/config": s.labConfig,
-		"/lab/run": s.labRun, "/lab/report": s.labReport, "/lab/accept": s.labAccept,
 		"/dupes": s.dupesPage, "/dupes/keep": s.dupesKeep, "/dupes/drop-in": s.dupesDropIn,
 		"/settings": s.settings, "/settings/floor": s.settingsFloor, "/target/delete": s.targetDelete,
 		"/reproduce": s.reproduce, "/verify": s.verify,
@@ -31,171 +26,6 @@ func (s *Server) postWS(w http.ResponseWriter, r *http.Request) *workspace.WS {
 		return nil
 	}
 	return ws
-}
-
-// ---------------------------------------------------------------- лабораторія
-
-type labData struct {
-	Sets     []store.LabSet
-	Used     map[string]bool
-	Cfg      workspace.Lab
-	Runs     []store.LabRun
-	Releases []store.Release
-	Kinds    []string
-	Sandbox  string
-	Added    map[string][]hive.AddedFile
-}
-
-func (s *Server) labPage(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := labData{Used: map[string]bool{}, Cfg: ws.Cfg.Lab, Kinds: lab.Kinds}
-	d.Sets, _ = s.app.DB.LabSets()
-	d.Added = map[string][]hive.AddedFile{}
-	for _, set := range d.Sets {
-		d.Added[set.ID] = s.app.AddedFiles(set.ID)
-	}
-	for _, id := range ws.Cfg.Lab.Sets {
-		d.Used[id] = true
-	}
-	d.Runs, _ = s.app.DB.LabRuns(ws.Cfg.Name)
-	d.Releases, _ = s.app.DB.Releases(ws.Cfg.Name)
-	d.Sandbox = sandboxName()
-	s.render(w, r, "lab", "Лабораторія", d)
-}
-
-func (s *Server) labSetAdd(w http.ResponseWriter, r *http.Request) {
-	if s.postWS(w, r) == nil {
-		return
-	}
-	set, err := s.app.AddLabSet(r.FormValue("id"), r.FormValue("kind"), r.FormValue("path"), r.FormValue("copy") == "on", r.FormValue("confidential") == "on", who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/lab", fmt.Sprintf("набір %s: %d файлів", set.ID, set.Files))
-}
-
-func (s *Server) labSetRemove(w http.ResponseWriter, r *http.Request) {
-	if s.postWS(w, r) == nil {
-		return
-	}
-	if err := s.app.RemoveLabSet(r.FormValue("id"), who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/lab", "набір прибрано")
-}
-
-// labSetFiles — додати файли (кілька за раз) у наявний набір.
-func (s *Server) labSetFiles(w http.ResponseWriter, r *http.Request) {
-	if s.postWS(w, r) == nil {
-		return
-	}
-	id := r.FormValue("id")
-	var fhs []*multipart.FileHeader
-	if r.MultipartForm != nil {
-		fhs = r.MultipartForm.File["file"]
-	}
-	if len(fhs) == 0 {
-		s.fail(w, r, fmt.Errorf("no files chosen"))
-		return
-	}
-	var done []string
-	for _, fh := range fhs {
-		f, err := fh.Open()
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		af, err := s.app.AddToLabSet(id, fh.Filename, f, who(r))
-		f.Close()
-		if err != nil {
-			s.fail(w, r, fmt.Errorf("%v (added before the error: %d)", err, len(done)))
-			return
-		}
-		done = append(done, af.Name)
-	}
-	s.back(w, r, "/lab", fmt.Sprintf("набір %s: додано %d — %s; запустіть прогін ще раз", id, len(done), strings.Join(done, ", ")))
-}
-
-func (s *Server) labSetFileRemove(w http.ResponseWriter, r *http.Request) {
-	if s.postWS(w, r) == nil {
-		return
-	}
-	if err := s.app.RemoveFromLabSet(r.FormValue("id"), r.FormValue("name"), who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/lab", "файл прибрано з набору "+r.FormValue("id"))
-}
-
-func (s *Server) labConfig(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	cfg := workspace.Lab{Sets: r.Form["sets"], Mode: r.FormValue("mode"), Verdicts: strings.TrimSpace(r.FormValue("verdicts"))}
-	fmt.Sscan(r.FormValue("slower_yellow"), &cfg.SlowerYellow)
-	fmt.Sscan(r.FormValue("slower_red"), &cfg.SlowerRed)
-	if err := s.app.SetLabConfig(ws, cfg, who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/lab", "налаштування лабораторії збережено")
-}
-
-func (s *Server) labRun(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	lr, err := s.app.RunLab(ws, r.FormValue("candidate"), r.FormValue("baseline"), r.FormValue("mode"), who(r), nil)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/lab/report", "", "id", fmt.Sprint(lr.Run.ID))
-}
-
-func (s *Server) labReport(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	id, err := hive.ParseRunID(r.FormValue("id"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	lr, err := s.app.LabReport(ws, id)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.render(w, r, "labreport", fmt.Sprintf("Прогін #%d", id), lr)
-}
-
-func (s *Server) labAccept(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	id, err := hive.ParseRunID(r.FormValue("id"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	lr, err := s.app.Accept(ws, id, r.FormValue("key"), r.FormValue("reason"), who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/lab/report", "прийнято; прогін тепер "+lr.Report.Result, "id", fmt.Sprint(id))
 }
 
 // ---------------------------------------------------------------- дублікати

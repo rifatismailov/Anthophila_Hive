@@ -1,5 +1,7 @@
 package main
 
+// Опис: docscan-project/DOCSCAN.md#updater — оновлення програми з відкатом.
+
 import (
 	"archive/zip"
 	"bytes"
@@ -14,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"docscan/watcher/manifest"
+	"docscan/services/pkg/manifest"
 )
 
 // Оновлення (порядок дій):

@@ -14,18 +14,15 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
-	"github.com/rifatismailov/Anthophila_Hive/internal/feeds"
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
-	"github.com/rifatismailov/Anthophila_Hive/internal/store"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 	"github.com/rifatismailov/Anthophila_Hive/internal/yaraexec"
 )
@@ -228,12 +225,12 @@ func TestFlowThroughForms(t *testing.T) {
 	if out != "" {
 		t.Fatal("sample content in git")
 	}
-	// список
-	code, _, _ = postForm(t, s, ts, "/lists/add", url.Values{"kind": {"black"}, "sha256": {strings.Repeat("2", 64)}, "comment": {"dropper"}})
+	// винятки
+	code, _, _ = postForm(t, s, ts, "/lists/add", url.Values{"sha256": {strings.Repeat("2", 64)}, "comment": {"our tool"}})
 	if code != http.StatusSeeOther {
 		t.Fatalf("lists add %d", code)
 	}
-	code, _, _ = postForm(t, s, ts, "/lists/add", url.Values{"kind": {"white"}, "path": {`C:\Users\*\Downloads\*`}, "comment": {"bad"}})
+	code, _, _ = postForm(t, s, ts, "/lists/add", url.Values{"path": {`C:\Users\*\Downloads\*`}, "comment": {"bad"}})
 	if code != http.StatusBadRequest {
 		t.Fatalf("white list allowing a whole folder accepted: %d", code)
 	}
@@ -308,9 +305,9 @@ func TestFlowThroughForms(t *testing.T) {
 	}
 }
 
-func TestLabDupesSettingsPages(t *testing.T) {
+func TestDupesSettingsPages(t *testing.T) {
 	s, ts, d := setup(t)
-	for _, p := range []string{"/lab", "/dupes", "/dupes?level=L1", "/settings"} {
+	for _, p := range []string{"/dupes", "/dupes?level=L1", "/settings"} {
 		if body := get(t, ts, p); strings.Contains(body, "template:") || !strings.Contains(body, "</html>") {
 			t.Fatalf("%s: broken page\n%s", p, body)
 		}
@@ -318,38 +315,13 @@ func TestLabDupesSettingsPages(t *testing.T) {
 	if !s.app.Tools.Configured() {
 		return
 	}
-	clean := filepath.Join(d, "clean")
-	os.MkdirAll(clean, 0o755)
-	os.WriteFile(filepath.Join(clean, "a.txt"), []byte("vendor-a in a clean letter"), 0o644)
-	if code, body, _ := postForm(t, s, ts, "/lab/set/add", url.Values{"id": {"clean"}, "kind": {"clean"}, "path": {clean}}); code != http.StatusSeeOther {
-		t.Fatalf("set add %d %s", code, body)
-	}
-	if code, body, _ := postForm(t, s, ts, "/lab/config", url.Values{"sets": {"clean"}, "mode": {"fast"}}); code != http.StatusSeeOther {
-		t.Fatalf("lab config %d %s", code, body)
-	}
 	if code, body, _ := postForm(t, s, ts, "/build", url.Values{"bump": {"patch"}}); code != http.StatusSeeOther {
 		t.Fatalf("build %d %s", code, body)
 	}
-	if page := get(t, ts, "/release?v=v1.0.1"); !strings.Contains(page, "ще не проганявся") || !strings.Contains(page, "Прогнати лабораторію зараз") ||
-		!strings.Contains(page, "disabled>Опублікувати в share") {
-		t.Fatalf("release page does not ask for the lab:\n%s", page)
+	if page := get(t, ts, "/release?v=v1.0.1"); !strings.Contains(page, ">Опублікувати в share") || strings.Contains(page, "disabled>Опублікувати в share") {
+		t.Fatalf("built release is not ready to publish:\n%s", page)
 	}
-	code, body, loc := postForm(t, s, ts, "/lab/run", url.Values{"candidate": {"v1.0.1"}, "baseline": {"none"}})
-	if code != http.StatusSeeOther {
-		t.Fatalf("lab run %d %s", code, body)
-	}
-	rep := get(t, ts, loc)
-	if !strings.Contains(rep, "G2") || !strings.Contains(rep, "Vendor_A") {
-		t.Fatalf("report:\n%s", rep)
-	}
-	// збирання з «одразу прогнати лабораторію» — реліз готовий до публікації без окремих кроків
-	if code, body, _ := postForm(t, s, ts, "/build", url.Values{"bump": {"patch"}, "lab": {"on"}}); code != http.StatusSeeOther {
-		t.Fatalf("build+lab %d %s", code, body)
-	}
-	if page := get(t, ts, "/release?v=v1.0.1"); strings.Contains(page, "Прогнати лабораторію зараз") || !strings.Contains(page, ">Опублікувати в share") || strings.Contains(page, "disabled>Опублікувати в share") {
-		t.Fatalf("lab after build did not make the release ready:\n%s", page)
-	}
-	_, body, _ = postForm(t, s, ts, "/verify", url.Values{"path": {filepath.Join(d, "data", "out", "org", "v1.0.1")}})
+	_, body, _ := postForm(t, s, ts, "/verify", url.Values{"path": {filepath.Join(d, "data", "out", "org", "v1.0.1")}})
 	if !strings.Contains(body, "R03") || !strings.Contains(body, "PASS") {
 		t.Fatalf("verify:\n%s", body)
 	}
@@ -547,7 +519,7 @@ func TestDocsPageAndHelpLinks(t *testing.T) {
 		t.Fatalf("docs page:\n%s", body)
 	}
 	// кожна сторінка веде «? довідкою» на розділ, що існує
-	for _, p := range []string{"/", "/sources", "/vendor", "/library", "/own", "/lists", "/dupes", "/lab", "/releases", "/settings", "/keys", "/profile", "/users"} {
+	for _, p := range []string{"/", "/sources", "/vendor", "/library", "/own", "/lists", "/dupes", "/releases", "/settings", "/keys", "/profile", "/users"} {
 		a := docAnchor(p)
 		if !strings.Contains(body, `id="`+a+`"`) {
 			t.Errorf("%s: no section #%s in the docs", p, a)
@@ -555,92 +527,6 @@ func TestDocsPageAndHelpLinks(t *testing.T) {
 		if page := get(t, ts, p+"?ws=org"); !strings.Contains(page, "#"+a+`"`) {
 			t.Errorf("%s: no help link to #%s", p, a)
 		}
-	}
-}
-
-// Додати файли в наявний набір через веб: кілька за раз, лише для читання, оригінальна тека не змінюється;
-// viewer не може; прибрати можна.
-func TestLabSetAddFiles(t *testing.T) {
-	s, ts, d := setup(t)
-	mal := filepath.Join(d, "mal")
-	os.MkdirAll(mal, 0o755)
-	os.WriteFile(filepath.Join(mal, "s1.bin"), []byte("xx"), 0o644)
-	if code, body, _ := postForm(t, s, ts, "/lab/set/add", url.Values{"id": {"malware"}, "kind": {"malware"}, "path": {mal}}); code != http.StatusSeeOther {
-		t.Fatalf("set add %d %s", code, body)
-	}
-	upload := func(cl *client, files map[string]string) (int, string) {
-		var buf bytes.Buffer
-		mw := multipart.NewWriter(&buf)
-		mw.WriteField("csrf", cl.csrf)
-		mw.WriteField("ws", "org")
-		mw.WriteField("id", "malware")
-		for n, c := range files {
-			fw, _ := mw.CreateFormFile("file", n)
-			fw.Write([]byte(c))
-		}
-		mw.Close()
-		resp, err := cl.c.Post(ts.URL+"/lab/set/files", mw.FormDataContentType(), &buf)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		return resp.StatusCode, string(b)
-	}
-	if code, body := upload(sessions[ts.URL], map[string]string{"miner.exe": "MZ miner", `C:\temp\drop.dll`: "MZ dll"}); code != http.StatusSeeOther {
-		t.Fatalf("upload %d %s", code, body)
-	}
-	added := filepath.Join(d, "data", "lab", "added", "malware")
-	for _, n := range []string{"miner.exe", "drop.dll"} {
-		fi, err := os.Stat(filepath.Join(added, n))
-		if err != nil || fi.Mode().Perm() != 0o400 {
-			t.Fatalf("%s: %v %v", n, err, fi)
-		}
-	}
-	if ents, _ := os.ReadDir(mal); len(ents) != 1 {
-		t.Fatal("original folder changed")
-	}
-	page := get(t, ts, "/lab")
-	if !strings.Contains(page, "miner.exe") || !strings.Contains(page, "додано через веб: 2") {
-		t.Fatalf("lab page does not list added files:\n%s", page)
-	}
-	sets, _ := s.app.DB.LabSets()
-	if sets[0].Files != 3 {
-		t.Fatalf("inventory %d", sets[0].Files)
-	}
-	// той самий вміст — без змін; інший вміст під тим самим ім'ям — відмова; недозволені імена
-	if code, _ := upload(sessions[ts.URL], map[string]string{"miner.exe": "MZ miner"}); code != http.StatusSeeOther {
-		t.Fatal("same file again refused")
-	}
-	if code, _ := upload(sessions[ts.URL], map[string]string{"miner.exe": "other"}); code == http.StatusSeeOther {
-		t.Fatal("other content under the same name accepted")
-	}
-	for _, n := range []string{".hidden", "expected.tsv", "../../x"} {
-		upload(sessions[ts.URL], map[string]string{n: "x"})
-	}
-	if ents, _ := os.ReadDir(added); len(ents) != 3 { // miner.exe, drop.dll і «../../x», обрізане до x у теці набору
-		t.Fatalf("bad names written: %v", ents)
-	}
-	if _, err := os.Stat(filepath.Join(d, "data", "lab", "x")); err == nil {
-		t.Fatal("path traversal")
-	}
-	// viewer — ні
-	s.app.Auth.Add("viewer", auth.Viewer, "the viewer password")
-	v := login(t, s, ts, "viewer", "the viewer password", "")
-	if code, _ := upload(v, map[string]string{"v.exe": "x"}); code != http.StatusForbidden {
-		t.Fatalf("viewer upload: %d", code)
-	}
-	// прибрати
-	if code, body, _ := postForm(t, s, ts, "/lab/set/file/remove", url.Values{"id": {"malware"}, "name": {"drop.dll"}}); code != http.StatusSeeOther {
-		t.Fatalf("remove %d %s", code, body)
-	}
-	if _, err := os.Stat(filepath.Join(added, "drop.dll")); err == nil {
-		t.Fatal("not removed")
-	}
-	// прибрати набір — разом з доданими
-	postForm(t, s, ts, "/lab/set/remove", url.Values{"id": {"malware"}})
-	if _, err := os.Stat(added); err == nil {
-		t.Fatal("added files left after the set was removed")
 	}
 }
 
@@ -652,7 +538,7 @@ func TestEditionsWeb(t *testing.T) {
 		t.Fatalf("editions page:\n%s", body)
 	}
 	v := url.Values{"n": {"3"},
-		"e0_id": {"full"}, "e0_title": {"Повна"}, "e0_rules": {"on"}, "e0_own": {"on"}, "e0_critical": {"on"}, "e0_white": {"on"}, "e0_black": {"on"},
+		"e0_id": {"full"}, "e0_title": {"Повна"}, "e0_rules": {"on"}, "e0_own": {"on"}, "e0_critical": {"on"}, "e0_white": {"on"},
 		"e1_id": {"vendor"}, "e1_title": {"Лише джерела"}, "e1_desc": {"без нічого свого"}, "e1_rules": {"on"},
 		"e2_id": {""}}
 	if code, body, _ := postForm(t, s, ts, "/editions/save", v); code != http.StatusSeeOther {
@@ -664,7 +550,7 @@ func TestEditionsWeb(t *testing.T) {
 	}
 	v.Set("e1_own", "on")
 	v.Set("e1_rules", "")
-	v.Set("e1_black", "on")
+	v.Set("e1_white", "on")
 	if _, body, _ := postForm(t, s, ts, "/editions/save", v); !strings.Contains(body, "need the rules package") {
 		t.Fatalf("own without rules accepted:\n%s", body)
 	}
@@ -743,86 +629,41 @@ func TestTargetTokenFromKeystore(t *testing.T) {
 	}
 }
 
-// Стрічки: вікно YAML (адмін), ключ abuse.ch одним кроком (прив'язка + дозвіл розкладу), розклад.
-func TestFeedsWeb(t *testing.T) {
+// Ключ одним кроком (сховище + дозвіл розкладу) і щоденна перевірка YARA-Forge за розкладом — раз на добу.
+func TestScheduleAndKeys(t *testing.T) {
 	s, ts, _ := setup(t)
-	dead := "http://127.0.0.1:1"
-	s.app.FeedEndpoints = &feeds.Endpoints{MalwareBazaar: dead + "/{KEY}", ThreatFox: dead + "/{KEY}", URLhaus: dead, CIRCL: dead, YARAForge: dead}
-	if body := get(t, ts, "/feeds?ws=org"); !strings.Contains(body, "Стрічки відомого ШПЗ") || !strings.Contains(body, "auth_key: hive:abuse_ch") {
-		t.Fatalf("feeds page:\n%s", body)
+	s.app.ForgeEndpoint = "http://127.0.0.1:1"
+	today := time.Now().UTC()
+	if s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 1, 0, 0, 0, time.UTC)) {
+		t.Fatal("forge checked before its hour")
 	}
-	yml := "enabled: true\nschedule: \"03:00\"\nauth_key: abuse_ch\nknown_good: true\ndays: 90\nexceptions:\n  " + strings.Repeat("ab", 32) + ": \"FP: our tool\"\n"
-	if code, body, _ := postForm(t, s, ts, "/feeds/save", url.Values{"yaml": {yml}}); code != http.StatusSeeOther {
-		t.Fatalf("save %d %s", code, body)
+	if !s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 58, 0, 0, time.UTC)) {
+		t.Fatal("forge not checked")
 	}
-	ws, _ := s.app.WS("org")
-	if f := ws.Cfg.Feeds; f == nil || !f.Enabled || f.Days != 90 || f.AuthKey != "hive:abuse_ch" || f.Exceptions[strings.Repeat("ab", 32)] != "FP: our tool" {
-		t.Fatalf("saved %+v", ws.Cfg.Feeds)
+	if s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 59, 0, 0, time.UTC)) {
+		t.Fatal("forge checked twice a day")
 	}
-	if _, body, _ := postForm(t, s, ts, "/feeds/save", url.Values{"yaml": {"enabled: true\nschedule: 25:00\nauth_key: x\n"}}); !strings.Contains(body, "HH:MM") {
-		t.Fatalf("bad schedule accepted:\n%s", body)
+	if strings.Contains(get(t, ts, "/keys?ws=org"), "abuse.ch") {
+		t.Fatal("abuse.ch still offered")
 	}
-	if _, body, _ := postForm(t, s, ts, "/feeds/save", url.Values{"yaml": {"enabled: true\nshedule: \"03:00\"\n"}}); !strings.Contains(body, "shedule") {
-		t.Fatalf("typo accepted:\n%s", body)
-	}
-	if body := get(t, ts, "/feeds?ws=org"); !strings.Contains(body, "немає в сховищі") {
-		t.Fatalf("missing key not shown:\n%s", body)
-	}
-	// розклад: ключа немає — запуск у журналі як помилка
-	today := time.Now().UTC() // запуск записується справжнім часом — «сьогодні» має збігатися
-	ran := s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 58, 0, 0, time.UTC))
-	if len(ran) != 1 {
-		t.Fatalf("scheduled runs %v", ran)
-	}
-	if run, _ := s.app.DB.FeedRunByID(ran[0]); run == nil || run.Trigger != "schedule" || run.Result == "ok" {
-		t.Fatalf("run %+v", run)
-	}
-	if again := s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 59, 0, 0, time.UTC)); len(again) != 0 {
-		t.Fatal("ran twice a day")
-	}
-	if body := get(t, ts, "/feeds/run/view?ws=org&id="+strconv.FormatInt(ran[0], 10)); !strings.Contains(body, "abuse.ch") {
-		t.Fatalf("run view:\n%s", body)
-	}
-	// «Запустити зараз» — у фоні, одразу сторінка прогресу; після завершення — посилання на журнал
-	code, _, loc := postForm(t, s, ts, "/feeds/run", url.Values{"dry": {"on"}})
-	if code != http.StatusSeeOther || !strings.Contains(loc, "/feeds/progress") {
-		t.Fatalf("run: %d %s", code, loc)
-	}
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		if j := s.currentJob("org"); j != nil && j.view().Done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("background run did not finish")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if body := get(t, ts, "/feeds/progress?ws=org"); !strings.Contains(body, "Журнал запуску #") || !strings.Contains(body, "почато") {
-		t.Fatalf("progress page:\n%s", body)
-	}
-	// ключ одним кроком: сховище, прив'язка до стрічок, дозвіл розкладу
 	pass := "correct horse battery staple"
 	if err := s.app.Keys.Init([]byte(pass)); err != nil {
 		t.Fatal(err)
 	}
-	if code, body, _ := postForm(t, s, ts, "/keys/token", url.Values{"name": {"abuse_ch"}, "value": {"KEY-1"}, "use": {"abuse.ch"}, "auto": {"on"}, "keystore_password": {pass}}); code != http.StatusSeeOther {
+	if code, body, _ := postForm(t, s, ts, "/keys/token", url.Values{"name": {"forge_api"}, "value": {"KEY-1"}, "auto": {"on"}, "keystore_password": {pass}}); code != http.StatusSeeOther {
 		t.Fatalf("token %d %s", code, body)
 	}
-	if body := get(t, ts, "/keys?ws=org"); !strings.Contains(body, "дозволено") || !strings.Contains(body, "abuse.ch Auth-Key") {
+	if body := get(t, ts, "/keys?ws=org"); !strings.Contains(body, "дозволено") {
 		t.Fatalf("keys page:\n%s", body)
 	}
-	if body := get(t, ts, "/feeds?ws=org"); strings.Contains(body, "немає в сховищі") || strings.Contains(body, "не дозволено") {
-		t.Fatalf("key still not ready:\n%s", body)
-	}
-	if v, err := secrets.Get("hive:abuse_ch", nil); err != nil || string(v) != "KEY-1" {
+	if v, err := secrets.Get("hive:forge_api", nil); err != nil || string(v) != "KEY-1" {
 		t.Fatalf("schedule cannot open the key: %q %v", v, err)
 	}
-	if code, _, _ := postForm(t, s, ts, "/keys/deny", url.Values{"name": {"abuse_ch"}}); code != http.StatusSeeOther {
+	if code, _, _ := postForm(t, s, ts, "/keys/deny", url.Values{"name": {"forge_api"}}); code != http.StatusSeeOther {
 		t.Fatal("deny")
 	}
-	if body := get(t, ts, "/feeds?ws=org"); !strings.Contains(body, "не дозволено") {
-		t.Fatalf("denied key not shown:\n%s", body)
+	if _, err := secrets.Get("hive:forge_api", nil); err == nil {
+		t.Fatal("denied key still open to the schedule")
 	}
 }
 
@@ -965,14 +806,7 @@ func TestWorkspaceTransfer(t *testing.T) {
 	if resp, err := sessions[ts.URL].c.Post(ts.URL+"/own/test/add", mw.FormDataContentType(), &buf); err != nil || resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("test add: %v", err)
 	}
-	postForm(t, s, ts, "/lists/add", url.Values{"kind": {"white"}, "path": {`C:\Program Files\App\app.exe`}, "comment": {"app"}})
-	// стрічки: накопичені хеші й кеш CIRCL — теж переїжджають
-	org, _ := s.app.WS("org")
-	org.Cfg.Feeds = &workspace.Feeds{Enabled: true}
-	org.SaveConfig()
-	sha := strings.Repeat("ab", 32)
-	s.app.DB.PutFeedSamples([]store.FeedSample{{SHA256: sha, Source: "malwarebazaar", Family: "x", FirstSeen: time.Now()}})
-	s.app.DB.PutKnownVerdicts(map[string]bool{strings.Repeat("cd", 32): true})
+	postForm(t, s, ts, "/lists/add", url.Values{"path": {`C:\Program Files\App\app.exe`}, "comment": {"app"}})
 	// експорт
 	v := url.Values{"csrf": {sessions[ts.URL].csrf}, "ws": {"org"}}
 	resp, err := sessions[ts.URL].c.PostForm(ts.URL+"/ws/export", v)
@@ -1008,14 +842,7 @@ func TestWorkspaceTransfer(t *testing.T) {
 			t.Fatalf("%s not transferred: %v", f, err)
 		}
 	}
-	// хеші стрічок — у базі (тут та сама база: перевіряємо, що імпорт їх прийняв і простір отримав налаштування)
 	ws, _ := s.app.WS("copy")
-	if ws.Cfg.Feeds == nil || !ws.Cfg.Feeds.Enabled {
-		t.Fatal("feeds config not transferred")
-	}
-	if xs, _ := s.app.DB.FeedSamples(time.Time{}, []string{"malwarebazaar"}); len(xs) != 1 || xs[0].SHA256 != sha {
-		t.Fatalf("feed samples: %v", xs)
-	}
 	if ws.Cfg.RulesKey.Public != "" || len(ws.Cfg.Targets) != 0 {
 		t.Fatal("keys or targets transferred")
 	}

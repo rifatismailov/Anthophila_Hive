@@ -30,34 +30,22 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hive ./cmd/hive
 
-# ---------------------------------------------------------------- 2a. docscan-updater з того самого коміту DocScan
-# Лише для -CheckList перед публікацією чорного списку зі стрічок (той самий код перевірки, що на ПК). У старих
-# тегах DocScan його немає — тоді Hive не публікує список зі стрічок і пише, чого бракує.
-FROM golang:1.26-bookworm AS updater
-COPY --from=yara /src/yara-docscan/docscan-project /src/docscan-project
-WORKDIR /src/docscan-project/services
-RUN mkdir -p /out && if [ -f cmd/updater/listscli.go ]; then \
-        CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/docscan-updater ./cmd/updater; \
-    else echo "docscan-updater -CheckList is not in this DocScan ref" > /out/README; fi
-
 # ---------------------------------------------------------------- 3. Образ
 FROM debian:bookworm-slim
-# git — простори й джерела; bubblewrap — пісочниця для наборів лабораторії (якщо Docker дозволяє простори імен);
+# git — простори й джерела;
 # python3 — лише щоб імпортувати налаштування наявного build_vendor_rules.py; tini — коректні сигнали.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates git bubblewrap python3 tini openssl \
+        ca-certificates git python3 tini openssl \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 hive && useradd --uid 10001 --gid hive --home-dir /data --shell /usr/sbin/nologin hive \
     && mkdir -p /data && chown hive:hive /data && chmod 0700 /data
 COPY --from=yara /usr/local/bin/yara /usr/local/bin/yarac /usr/local/bin/
 COPY --from=hive /out/hive /usr/local/bin/hive
-COPY --from=updater /out/ /usr/local/lib/docscan/
 COPY --chmod=0755 deploy/entrypoint.sh /usr/local/bin/hive-entrypoint
 USER hive
 ENV HIVE_DATA=/data \
     HIVE_YARA=/usr/local/bin/yara \
     HIVE_YARAC=/usr/local/bin/yarac \
-    HIVE_DOCSCAN_UPDATER=/usr/local/lib/docscan/docscan-updater \
     HIVE_LISTEN=0.0.0.0:8740 \
     GIT_CONFIG_NOSYSTEM=1
 VOLUME ["/data"]

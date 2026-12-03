@@ -3,10 +3,9 @@
 <div class="hero">
   <div>
     <h1>COMMAND CENTER</h1>
-    <p class="sub">Простір <b>{{$c.Name}}</b>: правила виявлення, критична інформація, списки — збирання, перевірка, підпис, публікація для DocScan.</p>
+    <p class="sub">Простір <b>{{$c.Name}}</b>: правила виявлення, критична інформація, винятки — збирання, перевірка, підпис, публікація для DocScan.</p>
     <div class="row">
       {{if $p.Can.editor}}<a class="button primary" href="/releases{{template "wsq" $p}}">▶ ЗІБРАТИ РЕЛІЗ</a>{{end}}
-      <a class="button" href="/lab{{template "wsq" $p}}">ЛАБОРАТОРІЯ</a>
       <a class="button" href="/library{{template "wsq" $p}}">БІБЛІОТЕКА</a>
     </div>
   </div>

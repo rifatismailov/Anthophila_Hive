@@ -218,17 +218,10 @@
 
   <rule id="100561" level="8">
     <if_sid>100500</if_sid>
-    <field name="hive_event">^publish$|^feeds$</field>
+    <field name="hive_event">^publish$</field>
     <field name="outcome">^failure$</field>
     <description>Hive: не опубліковано ($(hive_event)) — $(detail)</description>
     <group>service_availability,</group>
-  </rule>
-
-  <rule id="100562" level="5">
-    <if_sid>100500</if_sid>
-    <field name="hive_event">^lab.set_changed$</field>
-    <description>Hive: набір лабораторії змінено — $(detail) (зробив $(srcuser))</description>
-    <group>config_changed,</group>
   </rule>
 
   <rule id="100563" level="3">

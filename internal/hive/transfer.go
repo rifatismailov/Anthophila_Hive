@@ -3,7 +3,6 @@ package hive
 import (
 	"archive/tar"
 	"compress/gzip"
-	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -15,33 +14,34 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rifatismailov/Anthophila_Hive/internal/store"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 	"gopkg.in/yaml.v3"
 )
 
 // Перенесення простору на інший сервер Hive (тест -> сервер організації): усе, що вирішили люди, — база DocScan
-// (policy), вендори (налаштування генератора, вибір, звіт), рішення, власні й критичні правила, списки, тести (з
-// файлами зі сховища), прийняті спрацювання лабораторії, редакції, налаштування стрічок і лабораторії.
+// (policy), вендори (налаштування генератора, вибір, звіт), рішення, власні й критичні правила, винятки, тести (з
+// файлами зі сховища), редакції.
 // НЕ переносяться: ключі та секрети (на новому сервері — свої), цілі публікації (шляхи й токени того сервера),
-// набори лабораторії (шляхи того сервера), історія релізів (новий сервер починає з version_floor).
+// історія релізів (новий сервер починає з version_floor). Архіви старих версій (зі стрічками, лабораторією і
+// чорним списком) імпортуються: ці частини пропускаються.
 // Архів містить дані організації (адреси шар у білому списку, критичні правила, тестові документи): передавати
 // напряму (scp), не через git.
 
 var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // transferFiles — що з теки простору йде в архів.
-var transferFiles = []string{"base/", "critical/", "rules/", "lists/", "vendor/", "sources/", "decisions.yaml", "tests.yaml", "lab/accepted.yaml"}
+var transferFiles = []string{"base/", "critical/", "rules/", "lists/whitelist.json", "vendor/", "sources/", "decisions.yaml", "tests.yaml"}
+
+// obsoleteTransfer — частини архівів старих версій, яких Hive більше не має: пропускаються під час імпорту.
+func obsoleteTransfer(name string) bool {
+	return strings.HasPrefix(name, "feeds/") || name == "ws/lab/accepted.yaml" || name == "ws/lists/blacklist.json"
+}
 
 // transferConfig — частина hive.yaml, що переноситься.
 type transferConfig struct {
 	From     string              `yaml:"from"`
 	At       string              `yaml:"at"`
 	Editions []workspace.Edition `yaml:"editions,omitempty"`
-	Feeds    *workspace.Feeds    `yaml:"feeds,omitempty"`
-	LabMode  string              `yaml:"lab_mode,omitempty"`
-	Yellow   int                 `yaml:"lab_slower_yellow,omitempty"`
-	Red      int                 `yaml:"lab_slower_red,omitempty"`
 }
 
 func transferable(rel string) bool {
@@ -107,32 +107,10 @@ func (a *App) ExportWS(w *workspace.WS, out string) (files, blobs int, err error
 		}
 		files++
 	}
-	tc := transferConfig{From: w.Cfg.Name, At: time.Now().UTC().Format(time.RFC3339), Editions: w.Cfg.Editions, Feeds: w.Cfg.Feeds,
-		LabMode: w.Cfg.Lab.Mode, Yellow: w.Cfg.Lab.SlowerYellow, Red: w.Cfg.Lab.SlowerRed}
+	tc := transferConfig{From: w.Cfg.Name, At: time.Now().UTC().Format(time.RFC3339), Editions: w.Cfg.Editions}
 	cb, _ := yaml.Marshal(tc)
 	if err := add("transfer.yaml", cb); err != nil {
 		return 0, 0, err
-	}
-	// стрічки відомого ШПЗ: накопичені хеші (abuse.ch віддає лише свіжі) і кеш перевірки CIRCL — щоб новий сервер
-	// одразу мав повний чорний список, а не збирав його днями
-	if w.Cfg.Feeds != nil {
-		samples, err := a.DB.FeedSamples(time.Time{}, []string{"malwarebazaar", "threatfox", "urlhaus"})
-		if err != nil {
-			return 0, 0, err
-		}
-		known, err := a.DB.AllKnownVerdicts()
-		if err != nil {
-			return 0, 0, err
-		}
-		for name, v := range map[string]any{"feeds/samples.json": samples, "feeds/known.json": known} {
-			b, err := json.Marshal(v)
-			if err != nil {
-				return 0, 0, err
-			}
-			if err := add(name, b); err != nil {
-				return 0, 0, err
-			}
-		}
 	}
 	tests, err := w.Tests()
 	if err != nil {
@@ -182,7 +160,6 @@ func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, err
 	const maxFile, maxTotal = 256 << 20, 8 << 30
 	var total int64
 	var tc *transferConfig
-	feedHashes := 0
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -208,33 +185,8 @@ func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, err
 			if err := yaml.Unmarshal(b, tc); err != nil {
 				return files, blobs, fmt.Errorf("transfer.yaml: %w", err)
 			}
-		case h.Name == "feeds/samples.json":
-			var xs []store.FeedSample
-			if err := json.NewDecoder(io.LimitReader(tr, maxFile)).Decode(&xs); err != nil {
-				return files, blobs, fmt.Errorf("%s: %w", h.Name, err)
-			}
-			for _, x := range xs {
-				if !shaRe.MatchString(x.SHA256) {
-					return files, blobs, fmt.Errorf("%s: bad sha256 %q", h.Name, x.SHA256)
-				}
-			}
-			if err := a.DB.PutFeedSamples(xs); err != nil {
-				return files, blobs, err
-			}
-			feedHashes = len(xs)
-		case h.Name == "feeds/known.json":
-			var m map[string]bool
-			if err := json.NewDecoder(io.LimitReader(tr, maxFile)).Decode(&m); err != nil {
-				return files, blobs, fmt.Errorf("%s: %w", h.Name, err)
-			}
-			for k := range m {
-				if !shaRe.MatchString(k) {
-					return files, blobs, fmt.Errorf("%s: bad sha256 %q", h.Name, k)
-				}
-			}
-			if err := a.DB.PutKnownVerdicts(m); err != nil {
-				return files, blobs, err
-			}
+		case obsoleteTransfer(h.Name):
+			// стрічки, лабораторія, чорний список старих версій — пропустити
 		case strings.HasPrefix(h.Name, "blobs/"):
 			want := strings.TrimPrefix(h.Name, "blobs/")
 			if len(want) != 64 || strings.Trim(want, "0123456789abcdef") != "" {
@@ -272,29 +224,31 @@ func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, err
 	if tc == nil {
 		return files, blobs, fmt.Errorf("%s: no transfer.yaml - not made by hive ws export", from)
 	}
+	var eds []workspace.Edition // чорний список старих редакцій відкидається (як і під час відкриття простору)
+	for _, e := range tc.Editions {
+		e.Black = false
+		if e.Rules || e.White {
+			eds = append(eds, e)
+		}
+	}
+	tc.Editions = eds
 	if len(tc.Editions) > 0 {
 		if err := workspace.CheckEditions(tc.Editions); err != nil {
 			return files, blobs, err
 		}
 		w.Cfg.Editions = tc.Editions
 	}
-	if tc.Feeds != nil {
-		w.Cfg.Feeds = tc.Feeds
-	}
-	if tc.LabMode != "" {
-		w.Cfg.Lab.Mode, w.Cfg.Lab.SlowerYellow, w.Cfg.Lab.SlowerRed = tc.LabMode, tc.Yellow, tc.Red
-	}
 	if err := w.SaveConfig(); err != nil {
 		return files, blobs, err
 	}
-	if _, err := w.Commit(fmt.Sprintf("import from workspace %s (%d files, %d test files, %d feed hashes)", tc.From, files, blobs, feedHashes), who); err != nil {
+	if _, err := w.Commit(fmt.Sprintf("import from workspace %s (%d files, %d test files)", tc.From, files, blobs), who); err != nil {
 		return files, blobs, err
 	}
 	// перевірка: простір відкривається і читається
 	if _, err := workspace.Open(w.Dir); err != nil {
 		return files, blobs, fmt.Errorf("after the import: %w", err)
 	}
-	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("workspace %s: %d files, %d test files, %d feed hashes", tc.From, files, blobs, feedHashes))
+	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("workspace %s: %d files, %d test files", tc.From, files, blobs))
 	// власні й критичні правила — одразу в бібліотеку (вендорні — після «Завантажити джерела» / регенерації)
 	if err := a.ReindexOwn(w); err != nil {
 		return files, blobs, err

@@ -9,8 +9,8 @@
 {{if .Policy}}<section class="card"><h2>Policy DocScan <small>(base/docscan-policy.yar → docscan-policy.yar у пакеті)</small></h2>
   <p><a href="/own/edit?ws={{$ws}}&kind=policy&name=docscan-policy.yar">docscan-policy.yar</a> — {{.PolicyRules}} правил</p>
   <p class="hint">Перетворює факти модуля docscan на <code>findings</code>, вердикт (<code>meta.severity</code>) і знешкодження (<code>disarm</code>). Прив'язана до версії
-  модуля docscan у DocScan — змінюйте разом з ним. Йде в усі редакції, крім <code>vendor</code>. Після зміни — збирання і лабораторія (G8 «вердикти DocScan»
-  покаже, чи вердикти на полігоні DocScan лишилися як очікується).</p>
+  модуля docscan у DocScan — змінюйте разом з ним. Йде в усі редакції, крім <code>vendor</code>. Після зміни — збирання і перевірка на тестовому ПК
+  (полігон DocScan <code>test-range</code>: чи вердикти лишилися як очікується).</p>
 </section>{{end}}
 <div class="grid">
 <section class="card"><h2>Виявлення <small>(rules/org → org/*.yar у пакеті)</small></h2>
@@ -44,7 +44,7 @@
   <textarea name="text" rows="28" spellcheck="false">{{.Text}}</textarea>
   <div class="row"><button name="action" value="check">Перевірити (DocScan)</button><button name="action" value="save" class="primary">Перевірити й зберегти</button></div>
   <p class="hint">{{if eq .Kind "policy"}}Policy модуля docscan: правила з <code>meta.severity</code> (HIGH / MEDIUM / INFO), <code>finding</code>, <code>text</code>, <code>disarm</code>; умови — на фактах модуля
-  <code>docscan.*</code>. Зміна policy змінює вердикти на всіх ПК — після збереження зберіть реліз і прогляньте G8 у лабораторії.{{else if eq .Kind "critical"}}Критичні: текст нормалізований (малі літери, один пробіл); кирилична літера — 2 байти в кванторах; кирилиця в [...] заборонена — (д|d); \b з кирилицею не працює. Назви правил унікальні в усіх файлах critical/.{{else}}Усі правила виявлення компілюються разом з бібліотекою — назви мають бути унікальні. Доступні модулі DocScan: pe, math, docscan …; зовнішні змінні filename, filepath, extension, filetype, owner.{{end}}</p>
+  <code>docscan.*</code>. Зміна policy змінює вердикти на всіх ПК — після збереження зберіть реліз і перевірте вердикти на тестовому ПК.{{else if eq .Kind "critical"}}Критичні: текст нормалізований (малі літери, один пробіл); кирилична літера — 2 байти в кванторах; кирилиця в [...] заборонена — (д|d); \b з кирилицею не працює. Назви правил унікальні в усіх файлах critical/.{{else}}Усі правила виявлення компілюються разом з бібліотекою — назви мають бути унікальні. Доступні модулі DocScan: pe, math, docscan …; зовнішні змінні filename, filepath, extension, filetype, owner.{{end}}</p>
 </form>
 
 {{if and (not .New) (ne .Kind "policy")}}

@@ -7,7 +7,6 @@
 <form method="post" action="/build" class="row">{{template "hidden" $p}}
   <select name="bump"><option value="patch">patch</option><option value="minor">minor</option><option value="major">major</option></select>
   <label><input type="checkbox" name="offline"> не читати версії на цілях</label>
-  {{if .LabRequired}}<label><input type="checkbox" name="lab" checked> і одразу прогнати лабораторію (простір вимагає її перед публікацією; ~1 хв у режимі fast)</label>{{end}}
   {{template "kdbx" $p}}
   <button class="primary">Зібрати, підписати, перевірити</button></form>
 <p class="hint">Пакет у форматі cirun rules-release; підпис ключем простору; контракт DocScan (той самий код, що на ПК: підпис, кожен файл, VERSION.txt, critical/, компіляція yarac / yara); tests/match і tests/no-match критичних правил.</p>
@@ -34,7 +33,7 @@
 {{range .Approvals}}<p class="flash">схвалив <b>{{.By}}</b> {{ts .At}}{{if .Note}}: {{.Note}}{{end}}</p>{{else}}<p class="hint">ще ніхто не схвалив{{if $p.WS.Cfg.FourEyes}}; публічні цілі вимагають схвалення рецензентом, який не збирав реліз{{end}}</p>{{end}}
 {{if and $p.Can.reviewer (eq .Rel.Result "PASS") (ne $p.User.Name .Rel.BuiltBy)}}
 <form method="post" action="/approve" class="row">{{template "hidden" $p}}<input type="hidden" name="v" value="{{.Rel.Version}}">
-<input name="note" size="40" placeholder="що перевірено (звіт лабораторії, різниця з попереднім)"><button>Схвалити</button></form>{{end}}
+<input name="note" size="40" placeholder="що перевірено (звіт збирання, перевірка на ПК, різниця з попереднім)"><button>Схвалити</button></form>{{end}}
 {{if $p.WS.Cfg.FourEyes}}<p class="hint">«Чотири ока»: публікує не той, хто зібрав.</p>{{end}}
 </section>
 <p><small>{{.Rel.Dir}}</small></p>
@@ -48,12 +47,6 @@
 {{range $id, $r := .Editions}}<details><summary>редакція {{$id}}: <span class="r-{{lower $r.Result}}">{{$r.Result}}</span></summary>{{template "report" $r}}</details>{{end}}
 {{range .Warnings}}<p class="warn">{{.}}</p>{{end}}</section>{{end}}
 
-{{with .Lab}}<section class="card"><h2>Лабораторія</h2>
-{{if .Required}}{{with .Run}}<p>Останній прогін саме цього пакета: <a href="/lab/report?ws={{$ws}}&id={{.ID}}">#{{.ID}}</a> — <span class="r-{{.Result}}">{{.Result}}</span> (проти {{.Baseline}})</p>
-{{else}}<p class="warn">Простір вимагає лабораторію перед публікацією, а цей пакет ще не проганявся.</p>{{end}}
-{{else}}<p class="hint">Лабораторія для простору не обов'язкова (налаштування — сторінка «Лабораторія»).</p>{{end}}
-<form method="post" action="/lab/run" class="row">{{template "hidden" $p}}<input type="hidden" name="candidate" value="{{$.Data.Rel.Version}}"><button>Прогнати лабораторію для цього пакета</button></form>
-</section>{{end}}
 {{with .Editions}}<section class="card"><h2>Редакції</h2>
 <table><tr><th>редакція</th><th>склад</th><th>пакет</th><th>перевірка</th><th>завантажити</th></tr>
 {{range .}}<tr><td><b>{{.Title}}</b> <code>{{.ID}}</code></td><td><small>{{.Contents}}</small></td>
@@ -77,12 +70,11 @@ DocScanUpdater за наступної перевірки перевірить �
 <p><small>окремі файли:
 {{$v := .Rel.Version}}{{range $f := list4 "DocScan-rules.zip" "rules-manifest.json" "rules-manifest.sig" "DocScan-rules-bundle.zip"}}<a href="/release/download?ws={{$ws}}&amp;v={{$v}}&amp;file={{$f}}">{{$f}}</a> &nbsp; {{end}}</small></p>
 <p class="hint">В обох випадках ключ <b>{{.Rel.KeyID}}</b> має бути в <code>updater.json</code> ПК.
-{{if ne .Rel.Status "published"}}<br><span class="warn">Цей реліз ще не опубліковано через Hive: лабораторію й схвалення для ручної копії Hive не перевіряє — перевірте на сторінці вище.</span>{{end}}
+{{if ne .Rel.Status "published"}}<br><span class="warn">Цей реліз ще не опубліковано через Hive: схвалення для ручної копії Hive не перевіряє — перевірте на сторінці вище.</span>{{end}}
 Кожне завантаження записується в журнал.</p></section>{{end}}
 <section class="card"><h2>Публікація</h2>
 <table class="steps">{{range .Steps}}<tr><td>{{if .OK}}<span class="r-pass">✔</span>{{else}}<span class="r-fail">✖</span>{{end}}</td><td>{{.Title}}<br><small>{{.Detail}}</small></td>
-<td>{{if not .OK}}{{if eq .Action "lab"}}<form method="post" action="/lab/run" class="row">{{template "hidden" $p}}<input type="hidden" name="candidate" value="{{$.Data.Rel.Version}}"><button class="primary">Прогнати лабораторію зараз</button></form>
-{{else if eq .Action "approve"}}<small>рецензент: блок «Схвалення» вище</small>{{else if eq .Action "build"}}<small>виправте помилки зі звіту й зберіть знову</small>{{end}}{{end}}</td></tr>{{end}}
+<td>{{if not .OK}}{{if eq .Action "approve"}}<small>рецензент: блок «Схвалення» вище</small>{{else if eq .Action "build"}}<small>виправте помилки зі звіту й зберіть знову</small>{{end}}{{end}}</td></tr>{{end}}
 <tr><td><span class="r-pass">→</span></td><td>Під час публікації: введіть версію; для ключів і токенів у сховищі Hive — пароль сховища</td><td></td></tr></table>
 {{range .Pubs}}<p><small>{{ts .At}} → {{.Target}} ({{.By}}): {{.Result}}</small></p>{{end}}
 {{if eq .Rel.Result "PASS"}}
@@ -93,7 +85,7 @@ DocScanUpdater за наступної перевірки перевірить �
   {{$pl := .}}{{range .Editions}}<tr><td><b>{{.Title}}</b> → <code>{{.ID}}/</code></td><td><small>{{.Contents}}</small></td>
   {{if $pl.NeedsAck}}<td>{{with index $pl.Sensitive .ID}}<span class="warn">{{join . "; "}}</span>{{else}}—{{end}}</td>{{end}}</tr>{{end}}</table>
   {{if .NeedsAck}}<p class="error"><b>Ціль ПУБЛІЧНА, а простір приватний.</b> Позначене вище стане доступним будь-кому в інтернеті, назавжди
-  (копії, кеші, форки). Критичні правила показують, що саме шукає DLP; білий список — чому ПК довіряють без перевірки.</p>{{end}}{{end}}
+  (копії, кеші, форки). Критичні правила показують, що саме шукає DLP; винятки — чому ПК довіряють без перевірки.</p>{{end}}{{end}}
   <form method="post" action="/publish" class="row">{{template "hidden" $p}}<input type="hidden" name="v" value="{{.Rel.Version}}"><input type="hidden" name="target" value="{{.Confirm.ID}}">
     {{template "kdbx" $p}}
     {{if and .Plan .Plan.NeedsAck}}<label><input type="checkbox" name="ack_public" required> Розумію і погоджуюсь опублікувати дані організації публічно (запишеться в журнал)</label>{{end}}

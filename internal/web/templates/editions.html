@@ -2,7 +2,7 @@
 {{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}
 <h1>Редакції пакета</h1>
 <p class="hint">Редакція — склад, який отримують ПК, що читають її теку: пакет правил (правила джерел, власні, критичні) і / або
-білий та чорний списки. Усі редакції релізу збираються з того самого коміту простору; кожна — окремий підписаний пакет.
+винятки (whitelist.json). Усі редакції релізу збираються з того самого коміту простору; кожна — окремий підписаний пакет.
 Редакції з однаковим складом правил ділять один пакет. Публікуються в ціль <code>editions-branch</code> (git-репозиторій, напр.
 публічний <code>Anthophila_Pollen</code>) або <code>editions-folder</code>: кожна редакція — тека <code>&lt;id&gt;/</code> з README.
 ПК: <code>rules.mirror.url</code> = <code>lists.url</code> = <code>&lt;адреса цілі&gt;/&lt;id&gt;</code>.</p>
@@ -13,7 +13,7 @@
 <form method="post" action="/editions/save">{{template "hidden" $p}}
 <input type="hidden" name="n" value="{{add (len .Editions) 1}}">
 <table class="editions">
-<tr><th>id</th><th>назва і опис</th><th>правила джерел</th><th>policy DocScan</th><th>власні</th><th>критичні</th><th>білий</th><th>чорний</th><th>цілі</th><th>прибрати</th></tr>
+<tr><th>id</th><th>назва і опис</th><th>правила джерел</th><th>policy DocScan</th><th>власні</th><th>критичні</th><th>винятки</th><th>цілі</th><th>прибрати</th></tr>
 {{$used := .Used}}{{range $i, $e := .Editions}}<tr>
 <td><input name="e{{$i}}_id" value="{{$e.ID}}" size="12" required pattern="[a-z0-9][a-z0-9._\-]{0,63}"></td>
 <td class="desc"><input name="e{{$i}}_title" value="{{$e.Title}}" size="30" required><br>
@@ -23,7 +23,6 @@
 <td><input type="checkbox" name="e{{$i}}_own" {{if $e.Own}}checked{{end}}></td>
 <td><input type="checkbox" name="e{{$i}}_critical" {{if $e.Critical}}checked{{end}}></td>
 <td><input type="checkbox" name="e{{$i}}_white" {{if $e.White}}checked{{end}}></td>
-<td><input type="checkbox" name="e{{$i}}_black" {{if $e.Black}}checked{{end}}></td>
 <td><small>{{join (index $used $e.ID) ", "}}</small></td>
 <td><input type="checkbox" name="e{{$i}}_del"></td>
 </tr>{{end}}
@@ -31,7 +30,7 @@
 <td><input name="e{{$n}}_id" size="12" placeholder="нова" pattern="[a-z0-9][a-z0-9._\-]{0,63}"></td>
 <td class="desc"><input name="e{{$n}}_title" size="30" placeholder="Назва"><br><textarea name="e{{$n}}_desc" rows="3" cols="44" placeholder="Опис для README редакції"></textarea></td>
 <td><input type="checkbox" name="e{{$n}}_rules" checked></td><td><input type="checkbox" name="e{{$n}}_policy" checked></td><td><input type="checkbox" name="e{{$n}}_own"></td><td><input type="checkbox" name="e{{$n}}_critical"></td>
-<td><input type="checkbox" name="e{{$n}}_white"></td><td><input type="checkbox" name="e{{$n}}_black"></td><td></td><td></td>
+<td><input type="checkbox" name="e{{$n}}_white"></td><td></td><td></td>
 </tr>
 </table>
 {{if $p.Can.admin}}<div class="row"><button class="primary">Зберегти редакції</button></div>{{else}}<p class="hint">Змінює адміністратор.</p>{{end}}

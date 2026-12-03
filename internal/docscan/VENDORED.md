@@ -5,9 +5,9 @@
 
 | Копія | Оригінал | sha256 |
 |---|---|---|
-| `manifest/manifest.go` | `manifest/manifest.go` | `0050afd63f4877de54c831e316803e5ef6ef10e3a36d94226f27530569be6b5a` |
-| `orglists/orglists.go` | `orglists/orglists.go` | `5a08e23c431d40590c1332d0e630870c5cc278fe8ba2f1cf8d99d853e530f60d` |
-| `orglists/orglists_test.go` | `orglists/orglists_test.go` | `c88fc959efbd715dd1b50592a41ea61e468480a1c693469d96bcea58a4ac72b0` |
+| `manifest/manifest.go` | `manifest/manifest.go` | `ce3a332bc949a8b70f91d213753115972e1da32ea8f65e85451589bb24e47bd5` |
+| `orglists/orglists.go` | `orglists/orglists.go` | `347d5b0191e740e9966dbc6c8dd9b86f6ffdcb1fe75a95c3476a79a2fb19c728` |
+| `orglists/orglists_test.go` | `orglists/orglists_test.go` | `a6c13a99e8a599fcf9bad993b8925b6a9fee24138fd684d02404da1bfd81cb49` |
 
 `install/` — **не** копія, а порт шляху встановлення з `updater/rules.go` і `updater/update.go` (`installRulesFile`,
 `stageRules`, `unpackVerified`, `compileRules`, `compileCritical`) без служб Windows і без заміни теки правил.

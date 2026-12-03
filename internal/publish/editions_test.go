@@ -14,32 +14,25 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 )
 
-func signedLists(t *testing.T, prev map[string]int64) (white, black *lists.Signed, pub string) {
+func signedWhite(t *testing.T, prev int64) (white *lists.Signed, pub string) {
 	t.Helper()
 	seed, pub, _ := manifest.NewSeed()
-	for _, k := range lists.Kinds {
-		l := &orglists.List{Schema: 1, Entries: []orglists.Entry{{SHA256: strings.Repeat("b", 64), Comment: k.Kind}}}
-		s, err := lists.Sign(l, k.Kind, seed, pub, prev[k.Kind], time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if k.Kind == "white" {
-			white = s
-		} else {
-			black = s
-		}
+	l := &orglists.List{Schema: 1, Entries: []orglists.Entry{{SHA256: strings.Repeat("b", 64), Comment: "our tool"}}}
+	white, err := lists.Sign(l, "white", seed, pub, prev, time.Now())
+	if err != nil {
+		t.Fatal(err)
 	}
 	return
 }
 
-func editionsInput(t *testing.T, version, seed, pub string, prev map[string]int64) EditionsInput {
+func editionsInput(t *testing.T, version, seed, pub string, prev int64) EditionsInput {
 	dir := release(t, seed, pub, version)
-	white, black, lpub := signedLists(t, prev)
+	white, lpub := signedWhite(t, prev)
 	return EditionsInput{Workspace: "org", Version: version, Created: time.Now(), RulesKey: pub, ListsKey: lpub, Hive: "test",
 		Editions: []EditionFiles{
-			{ID: "full", Title: "Повна", Description: "усе", Contents: "правила, списки", RulesDir: dir, Lists: []*lists.Signed{white, black}, Files: 3},
+			{ID: "full", Title: "Повна", Description: "усе", Contents: "правила, винятки", RulesDir: dir, Lists: []*lists.Signed{white}, Files: 3},
 			{ID: "nocrit", Title: "Лише виявлення", Contents: "правила", RulesDir: dir, Files: 3},
-			{ID: "lists", Title: "Лише списки", Contents: "списки", Lists: []*lists.Signed{white, black}},
+			{ID: "lists", Title: "Лише винятки", Contents: "винятки", Lists: []*lists.Signed{white}},
 		}}
 }
 
@@ -62,11 +55,11 @@ func TestEditionsFolderAndBranch(t *testing.T) {
 		if tg.Kind == "editions-branch" {
 			closed := tg
 			closed.Public = false
-			if _, err := Editions(ws, closed, editionsInput(t, "v1.0.1", seed, pub, nil), cur, e); err == nil || !strings.Contains(err.Error(), "rules.mirror.token") {
+			if _, err := Editions(ws, closed, editionsInput(t, "v1.0.1", seed, pub, 0), cur, e); err == nil || !strings.Contains(err.Error(), "rules.mirror.token") {
 				t.Fatalf("closed branch for rules: %v", err)
 			}
 		}
-		in := editionsInput(t, "v1.0.1", seed, pub, nil)
+		in := editionsInput(t, "v1.0.1", seed, pub, 0)
 		if tg.Public {
 			// публічна ціль, приватний простір, у редакціях дані організації — лише з явним підтвердженням
 			if _, err := Editions(ws, tg, in, cur, e); err == nil || !strings.Contains(err.Error(), "explicit confirmation") {
@@ -112,19 +105,22 @@ func TestEditionsFolderAndBranch(t *testing.T) {
 			t.Fatalf("%s: nocrit content", tg.ID)
 		}
 		// та сама версія ще раз — ні (ПК не ставлять рівну)
-		in2 := editionsInput(t, "v1.0.1", seed, pub, map[string]int64{"white": cur["full"].Serials["white"], "black": cur["full"].Serials["black"]})
+		in2 := editionsInput(t, "v1.0.1", seed, pub, cur["full"].Serials["white"])
 		in2.PublicAck = true
 		if _, err := Editions(ws, tg, in2, cur, e); err == nil || !strings.Contains(err.Error(), "downgrade") {
 			t.Fatalf("%s: same version again: %v", tg.ID, err)
 		}
-		// новіша, і білого списку в full більше немає — у теці його теж немає
-		in3 := editionsInput(t, "v1.0.2", seed, pub, map[string]int64{"white": cur["full"].Serials["white"], "black": cur["full"].Serials["black"]})
+		// новіша, і винятків у full більше немає — у теці їх теж немає; чорний список старих DocScan прибирається
+		if tg.Kind == "editions-folder" {
+			os.WriteFile(filepath.Join(tg.Path, "full", "blacklist.json"), []byte("{}"), 0o644)
+		}
+		in3 := editionsInput(t, "v1.0.2", seed, pub, cur["full"].Serials["white"])
 		in3.PublicAck = true
-		in3.Editions[0].Lists = in3.Editions[0].Lists[1:]
+		in3.Editions[0].Lists = nil
 		if _, err := Editions(ws, tg, in3, cur, e); err != nil {
 			t.Fatalf("%s: v1.0.2: %v", tg.ID, err)
 		}
-		if get("full/whitelist.json") != "" || get("full/blacklist.json") == "" {
+		if get("full/whitelist.json") != "" || get("full/blacklist.json") != "" {
 			t.Fatalf("%s: removed whitelist still there", tg.ID)
 		}
 	}

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rifatismailov/Anthophila_Hive/internal/feeds"
+	"github.com/rifatismailov/Anthophila_Hive/internal/forge"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
 	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
@@ -23,7 +23,7 @@ type vendorData struct {
 	Changes   map[string]int
 	Tree      *workspace.Source // джерело-дерево (git) — ще не перенесене в простір
 	Base      []string          // файли бази DocScan у просторі
-	Forge     []feeds.ForgeRelease
+	Forge     []forge.Release
 	ForgePin  string
 	NoSources bool
 	Critical  *workspace.CriticalSource

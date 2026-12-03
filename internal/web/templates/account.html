@@ -24,8 +24,7 @@
 {{define "users"}}{{template "head" .}}
 {{$p := .}}{{with .Data}}
 <h1>Користувачі</h1>
-<p class="hint">viewer — переглядає; editor — правила, списки, джерела, збирання, лабораторія; reviewer — схвалює релізи, приймає
-спрацювання лабораторії; publisher — підписує й публікує; admin — користувачі, ключі, цілі, набори, налаштування.</p>
+<p class="hint">viewer — переглядає; editor — правила, винятки, джерела, збирання; reviewer — схвалює релізи; publisher — підписує й публікує; admin — користувачі, ключі, цілі, набори, налаштування.</p>
 <table><tr><th>користувач</th><th>роль</th><th>TOTP</th><th>останній вхід</th><th></th><th></th></tr>
 {{range .Users}}<tr {{if .Disabled}}class="dropped"{{end}}><td>{{.Name}}</td>
 <td><form method="post" action="/users/role" class="row">{{template "hidden" $p}}<input type="hidden" name="name" value="{{.Name}}">
@@ -94,16 +93,15 @@
 <td><small>{{.Created}} {{.By}}</small></td>
 <td>{{if $p.Can.admin}}<form method="post" action="/keys/delete" class="row">{{template "hidden" $p}}<input type="hidden" name="name" value="{{.Name}}">
 <input type="password" name="keystore_password" required placeholder="пароль сховища" size="14"><button class="small">прибрати</button></form>{{end}}</td></tr>{{else}}<tr><td colspan="5">порожньо</td></tr>{{end}}</table>
-<p class="hint">«Щоденні задачі» (стрічки за розкладом) беруть дозволений секрет без пароля сховища — і після перезапуску Hive. Дозвіл дає адміністратор
+<p class="hint">«Щоденні задачі» (перевірка YARA-Forge, дзеркала за розкладом) беруть дозволений секрет без пароля сховища — і після перезапуску Hive. Дозвіл дає адміністратор
 паролем сховища, один раз; копія такого секрету захищена ключем сервера в теці даних Hive (як змінна середовища контейнера).</p>
 <p class="hint">Ключ підпису простору створюється на сторінці огляду простору (посилання <code>hive:…</code>).</p>
 {{if $p.Can.admin}}
 <section class="card"><h2>Додати ключ / токен</h2>
 <form method="post" action="/keys/token" class="stack">{{template "hidden" $p}}
-  <label>Назва <input name="name" required pattern="[a-z0-9][a-z0-9._-]{0,63}" placeholder="abuse_ch"></label>
+  <label>Назва <input name="name" required pattern="[a-z0-9][a-z0-9._-]{0,63}" placeholder="pc_read"></label>
   <label>Значення <input type="password" name="value" required autocomplete="off"></label>
   <label>Для чого <select name="use">
-    <option value="abuse.ch">abuse.ch — стрічки відомого ШПЗ{{with $p.WS}} ({{.Cfg.Name}}){{end}}</option>
     {{with $p.WS}}{{range .Cfg.Targets}}{{if or (eq .Kind "folder") (eq .Kind "editions-folder") (eq .Kind "lists-folder")}}<option value="read:{{.ID}}">токен читання дзеркала {{.ID}} (ПК: /mirror/{{.ID}}/…)</option>{{end}}{{end}}{{end}}
     {{with $p.WS}}{{range .Cfg.Targets}}<option value="target:{{.ID}}">запис у ціль {{.ID}} ({{.Kind}}{{if .Repo}}: {{.Repo}}{{end}})</option>{{end}}{{end}}
     <option value="">інше (без прив'язки)</option></select></label>
@@ -112,7 +110,7 @@
   <label><input type="checkbox" name="replace"> замінити наявний з такою назвою</label>
   <label>Пароль сховища <input type="password" name="keystore_password" required autocomplete="off"></label>
   <button class="primary">Зберегти</button></form>
-<p class="hint">Один крок: ключ зберігається в сховищі, прив'язується (abuse.ch — до стрічок простору; ціль — як її токен запису) і, якщо позначено,
+<p class="hint">Один крок: ключ зберігається в сховищі, прив'язується (ціль — як її токен запису чи читання) і, якщо позначено,
 стає доступним розкладу. Більше нічого робити не треба.</p></section>
 <section class="card"><h2>Змінити пароль сховища</h2>
 <form method="post" action="/keys/rekey" class="stack">{{template "hidden" $p}}

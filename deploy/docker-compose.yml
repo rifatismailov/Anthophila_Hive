@@ -21,8 +21,6 @@ services:
       - hive-data:/data
       # сертифікат сервера (центр сертифікації організації; SAN = ім'я / IP сервера); власник root:10001, 0440
       - ./tls:/tls:ro
-      # набори лабораторії за посиланням (чисті документи, зразки ШПЗ) — лише на читання
-      - /srv/hive-sets:/sets:ro
       # журнал безпеки для Wazuh (агент на хості читає /srv/hive/logs/security.log); власник 10001, 0750
       - /srv/hive/logs:/logs
     environment:
@@ -38,9 +36,6 @@ services:
       # HIVE_SELF_SIGNED: "1"   # лише для перевірки: тимчасовий самопідписаний сертифікат, якщо /tls ще немає
     secrets:
       - hive_server_key
-    # Лабораторія: зразки ШПЗ скануються ЛИШЕ в пісочниці bwrap (без мережі, без ключів і бази Hive). Стандартний
-    # seccomp Docker не дає bwrap простори імен — тоді Hive відмовляється сканувати набори malware / hostile
-    # (чисті набори — сканує). Варіанти — docs/DEPLOY.md, розділ 6.
     read_only: true
     tmpfs:
       - /tmp:size=2g,mode=1777,nosuid,nodev

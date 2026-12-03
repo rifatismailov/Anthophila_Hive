@@ -10,6 +10,8 @@
 // маркера агента): підмінене дзеркало чи підроблений маркер нічого чужого не встановлять.
 package manifest
 
+// Опис: docscan-project/DOCSCAN.md#updater — підпис релізів.
+
 import (
 	"crypto/ed25519"
 	"crypto/sha256"

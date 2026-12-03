@@ -1,8 +1,8 @@
 package publish
 
 // Редакції (editions-branch / editions-folder): кожна редакція — тека <id>/ з пакетом правил (rules-manifest.json,
-// .sig, DocScan-rules.zip, DocScan-rules-bundle.zip) і / або підписаними списками (whitelist.json(.sig),
-// blacklist.json(.sig)), плюс README.md; у корені — README.md з таблицею редакцій. ПК: rules.mirror.url =
+// .sig, DocScan-rules.zip, DocScan-rules-bundle.zip) і / або підписаними винятками (whitelist.json(.sig)),
+// плюс README.md; у корені — README.md з таблицею редакцій. ПК: rules.mirror.url =
 // lists.url = <адреса цілі>/<id> (updater дописує ім'я файлу до адреси). Гілка — один коміт без батьків (лише
 // остання версія; історія — в Hive).
 
@@ -28,7 +28,7 @@ import (
 // EditionState — що лежить у теці редакції на цілі (підписи не перевіряються: лише нижні межі номерів).
 type EditionState struct {
 	Version string           // версія пакета правил ("" — немає)
-	Serials map[string]int64 // white / black -> serial
+	Serials map[string]int64 // white -> serial
 }
 
 // EditionFiles — редакція для публікації.
@@ -56,8 +56,13 @@ type EditionsInput struct {
 
 var rulesNames = []string{install.PackageName, install.BundleName, install.SigName, install.ManifestName}
 
+// editionFiles — файли теки редакції (blacklist.json — чорний список старих версій DocScan: його в теці бути не
+// повинно, наступна публікація його прибирає).
 var editionFiles = map[string]bool{install.PackageName: true, install.BundleName: true, install.SigName: true, install.ManifestName: true,
 	"whitelist.json": true, "whitelist.json.sig": true, "blacklist.json": true, "blacklist.json.sig": true, "README.md": true}
+
+// obsoleteLists — файли чорного списку (DocScan до v1.0.11): прибираються з цілі під час публікації винятків.
+var obsoleteLists = []string{"blacklist.json", "blacklist.json.sig"}
 
 // CurrentEditions — стан редакцій на цілі.
 func CurrentEditions(t workspace.Target, e Env) (map[string]EditionState, error) {
@@ -226,7 +231,7 @@ func Editions(ws workspace.Config, t workspace.Target, in EditionsInput, cur map
 			}
 			// пакет першим, маніфест останнім; список — підпис, потім файл (як ставить updater)
 			order := []string{install.PackageName, install.BundleName, install.SigName, install.ManifestName,
-				"whitelist.json.sig", "whitelist.json", "blacklist.json.sig", "blacklist.json", "README.md"}
+				"whitelist.json.sig", "whitelist.json", "README.md"}
 			for _, n := range order {
 				if b, ok := files[ed.ID+"/"+n]; ok {
 					if err := writeReplace(filepath.Join(d, n), b); err != nil {
@@ -234,7 +239,7 @@ func Editions(ws workspace.Config, t workspace.Target, in EditionsInput, cur map
 					}
 				}
 			}
-			// те, чого в редакції більше немає (напр. білий список прибрали) — прибрати з теки
+			// те, чого в редакції більше немає (напр. винятки або старий чорний список) — прибрати з теки
 			ents, _ := os.ReadDir(d)
 			for _, x := range ents {
 				if _, ok := files[ed.ID+"/"+x.Name()]; !ok && editionFiles[x.Name()] {
@@ -340,7 +345,7 @@ func Editions(ws workspace.Config, t workspace.Target, in EditionsInput, cur map
 			if err != nil {
 				return res, err
 			}
-			if _, _, err := lists.VerifySignedMax(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind], lists.Limit(ws.ListsMaxBytes())); err != nil {
+			if _, _, err := lists.VerifySignedMax(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind], lists.MaxSize); err != nil {
 				return res, fmt.Errorf("edition %s: published %s does not pass the updater check: %w", ed.ID, l.File, err)
 			}
 		}
@@ -374,7 +379,7 @@ type readmeEdition struct {
 	URL                string
 	RulesKey, ListsKey string
 	Rules              bool
-	White, Black       *lists.Signed
+	White              *lists.Signed
 	HasLists           bool
 }
 
@@ -405,8 +410,6 @@ func readmeData(t workspace.Target, in EditionsInput, cur EditionFiles) readme {
 		for _, l := range ed.Lists {
 			if l.Kind == "white" {
 				r.White = l
-			} else {
-				r.Black = l
 			}
 		}
 		return r
@@ -490,8 +493,7 @@ var editionReadme = template.Must(template.Must(template.New("edition").Funcs(re
 | Файлів у пакеті | {{.Files}}{{if .Critical}} (критичних: {{.Critical}}){{end}}{{if .Own}} (власних: {{.Own}}){{end}} |
 | sha256 пакета | ` + "`{{.PkgSHA}}`" + ` |
 | Ключ підпису правил | ` + "`{{$.In.RulesKey}}`" + ` |
-{{end}}{{with .White}}| Білий список | serial {{.Serial}}, записів: {{.Entries}} |
-{{end}}{{with .Black}}| Чорний список | serial {{.Serial}}, записів: {{.Entries}} |
+{{end}}{{with .White}}| Винятки | serial {{.Serial}}, записів: {{.Entries}} |
 {{end}}{{if .HasLists}}| Ключ підпису списків | ` + "`{{$.In.ListsKey}}`" + ` |
 {{end}}
 ## Файли
@@ -502,8 +504,7 @@ var editionReadme = template.Must(template.Must(template.New("edition").Funcs(re
 | ` + "`rules-manifest.sig`" + ` | підпис маніфесту (ed25519) |
 | ` + "`DocScan-rules.zip`" + ` | пакет правил |
 | ` + "`DocScan-rules-bundle.zip`" + ` | ці три файли в одному — для ручного встановлення |
-{{end}}{{if .White}}| ` + "`whitelist.json`" + ` / ` + "`.sig`" + ` | білий список і його підпис |
-{{end}}{{if .Black}}| ` + "`blacklist.json`" + ` / ` + "`.sig`" + ` | чорний список і його підпис |
+{{end}}{{if .White}}| ` + "`whitelist.json`" + ` / ` + "`.sig`" + ` | винятки (що ПК не перевіряють) і їх підпис |
 {{end}}
 ## Підключити ПК
 

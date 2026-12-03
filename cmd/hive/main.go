@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -21,7 +20,6 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/contract"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
-	"github.com/rifatismailov/Anthophila_Hive/internal/lab"
 	"github.com/rifatismailov/Anthophila_Hive/internal/publish"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
@@ -36,13 +34,13 @@ const usageText = `usage: hive <command> [options]
   verify   <bundle.zip | release folder | https://.../folder>   check that DocScan PCs would accept a rules package
   init     --name NAME [--visibility private|public] [--floor vX.Y.Z]   new workspace
   ws       export --ws NAME --out FILE.tar.gz   |  ws import --ws NAME --from FILE.tar.gz
-           move a workspace to another Hive: base, vendors, decisions, own / critical rules, lists, tests, editions, feeds
+           move a workspace to another Hive: base, vendors, decisions, own / critical rules, exceptions, tests, editions
   key      new --kind rules|lists --ref env:NAME|keychain:SVC/ACCT|keepassxc:DB#ENTRY
   source   add --id ID --url URL [--ref main] [--commit SHA] [--token REF]
   source   pin --id ID --ref REF            show what changes and pin the source at REF
   import   critical --repo <docscan-critical checkout>
   critical source --url URL [--ref main] [--token hive:NAME]  |  critical sync   critical rules from a private repository (each build syncs first)
-  import   list --kind white|black --file <file.json>
+  import   list --file <whitelist.json>
   target   add --id ID --kind folder|mirror-branch|lists-folder|lists-branch [--path P] [--repo URL --branch B]
            [--token REF] [--pcs-url URL] [--pcs-token REF] [--pcs-token-supported] [--public]
            release: --forge github|forgejo --project owner/repo [--api https://forgejo] [--commit-tree --repo URL --branch main]
@@ -54,12 +52,6 @@ const usageText = `usage: hive <command> [options]
   vendor   history [--import --repo DIR --path tools/vendor-report.md] [--rule NAME]
   target   rm --id ID
   settings --floor vX.Y.Z                            version already on the PCs
-  lab      set add --id ID --kind clean|malware|critical-match|critical-no-match|critical-labelled|hostile --path DIR [--copy] [--confidential]
-  lab      set rm --id ID  |  lab set list
-  lab      config --sets id1,id2 [--mode fast|full] [--slower-yellow 30] [--slower-red 100] [--verdicts docscan-project]
-  lab      run --candidate vX.Y.Z [--baseline vX.Y.Z|none|<bundle or release folder>] [--mode fast|full]
-  lab      report --id N  |  lab runs
-  lab      accept --id N --key KEY --reason TEXT      a checked hit: no longer red
   dupes    [--level L0|L1|L4]                         duplicate rules of the library
   dupes    drop-in --pattern general/yara-rules-core.yar   drop the copies from those files (one is kept)
   dupes    keep --level L1 --key KEY --member ORIGIN|FILE|NAME
@@ -68,10 +60,8 @@ const usageText = `usage: hive <command> [options]
   rule     test  --kind org|critical --name NAME.yar  run the test files of the rules of that file
   build    [--bump patch|minor|major] [--offline]    candidate release: package, signature, contract, critical tests
   publish  --version vX.Y.Z --target ID              publish a built release (asks you to type the version; editions target: per-edition folders)
-  lists    publish --target ID                       sign both lists and publish them (asks to confirm)
+  lists    publish --target ID                       sign the exceptions (whitelist.json) and publish them (asks to confirm)
   releases                                           releases of the workspace
-  feeds    config [--file feeds.yaml|-]              daily black list from known-malware feeds (abuse.ch): show / set YAML
-  feeds    run [--dry-run]  |  feeds runs            fetch, build, sign, docscan-updater -CheckList, publish lists only
   keystore allow|deny --name N                       let daily jobs use hive:N without the passphrase (after restarts too)
   forge    check  |  forge list                      mirror of YARA-Forge releases (input for vendor rules, not for PCs)
   reproduce --version vX.Y.Z                         rebuild a published release, compare every file
@@ -79,13 +69,12 @@ const usageText = `usage: hive <command> [options]
   user     add --name N --role viewer|editor|reviewer|publisher|admin   (password asked in the terminal)
   user     passwd --name N  |  user role --name N --role R  |  user disable|enable --name N  |  user list
   keystore init   (keystore passphrase asked in the terminal)  |  keystore list
-  keystore token --name N [--ws W --use abuse.ch|target:ID|read:ID] [--allow]   store a token (value, then passphrase)
+  keystore token --name N [--ws W --use target:ID|read:ID] [--allow]   store a token (value, then passphrase)
   health                                                     the local web interface answers (Docker HEALTHCHECK)
-  backup   --out FILE.tar.gz [--no-blobs] [--with-sets]        consistent copy of the data folder (keys stay encrypted)
+  backup   --out FILE.tar.gz [--no-blobs]                    consistent copy of the data folder (keys stay encrypted)
   restore  --from FILE.tar.gz --data NEW_DIR
 
 common options: --data DIR (HIVE_DATA, ~/.anthophila-hive)  --ws NAME  --yara PATH (HIVE_YARA)  --yarac PATH (HIVE_YARAC)
-                --docscan-updater PATH (HIVE_DOCSCAN_UPDATER)
 `
 
 func main() {
@@ -101,11 +90,8 @@ func main() {
 		os.Exit(cmdHealth())
 	}
 	sub := ""
-	if (cmd == "ws" || cmd == "key" || cmd == "source" || cmd == "import" || cmd == "target" || cmd == "rule" || cmd == "lists" || cmd == "lab" || cmd == "vendor" || cmd == "user" || cmd == "keystore" || cmd == "feeds" || cmd == "forge" || cmd == "critical") && len(args) > 0 {
+	if (cmd == "ws" || cmd == "key" || cmd == "source" || cmd == "import" || cmd == "target" || cmd == "rule" || cmd == "lists" || cmd == "vendor" || cmd == "user" || cmd == "keystore" || cmd == "forge" || cmd == "critical") && len(args) > 0 {
 		sub, args = args[0], args[1:]
-		if cmd == "lab" && sub == "set" && len(args) > 0 {
-			sub, args = "set "+args[0], args[1:]
-		}
 	} else if cmd == "dupes" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		sub, args = args[0], args[1:]
 	}
@@ -119,15 +105,13 @@ type common struct {
 	fs          *flag.FlagSet
 	data, ws    *string
 	yara, yarac *string
-	updater     *string
 }
 
 func newFlags(name string) common {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usageText) }
 	return common{fs: fs, data: fs.String("data", hive.DefaultData(), "data folder"), ws: fs.String("ws", "", "workspace"),
-		yara: fs.String("yara", os.Getenv("HIVE_YARA"), "DocScan yara"), yarac: fs.String("yarac", os.Getenv("HIVE_YARAC"), "DocScan yarac"),
-		updater: fs.String("docscan-updater", os.Getenv("HIVE_DOCSCAN_UPDATER"), "DocScan docscan-updater (-CheckList before a feeds list is published)")}
+		yara: fs.String("yara", os.Getenv("HIVE_YARA"), "DocScan yara"), yarac: fs.String("yarac", os.Getenv("HIVE_YARAC"), "DocScan yarac")}
 }
 
 func (c common) app() (*hive.App, error) {
@@ -146,7 +130,6 @@ func (c common) app() (*hive.App, error) {
 		fmt.Fprintln(os.Stderr, "warning:", err)
 	}
 	store.OnAudit = func(ws, who, action, detail string) { seclog.Log(seclog.FromAudit(ws, who, action, detail)) }
-	a.Updater = *c.updater
 	a.Unlock = func(db string) ([]byte, error) {
 		if db == "hive" {
 			return readSecret("keystore passphrase: ")
@@ -279,19 +262,18 @@ func run(cmd, sub string, args []string) error {
 		return nil
 
 	case "import list":
-		kind := c.fs.String("kind", "", "white | black")
-		file := c.fs.String("file", "", "whitelist.json / blacklist.json")
+		file := c.fs.String("file", "", "whitelist.json")
 		c.fs.Parse(args)
 		a, w, err := open(c)
 		if err != nil {
 			return err
 		}
-		n, err := a.ImportList(w, *kind, *file, who)
+		n, err := a.ImportList(w, *file, who)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%s list: %d entries\n", *kind, n)
-		_, _, warns, _ := a.Lists(w)
+		fmt.Printf("exceptions: %d entries\n", n)
+		_, warns, _ := a.Lists(w)
 		for _, x := range warns {
 			fmt.Printf("  warning %s[%d]: %s\n", x.Kind, x.Index, x.Text)
 		}
@@ -511,125 +493,6 @@ func run(cmd, sub string, args []string) error {
 			return err
 		}
 		return a.SetFloor(w, *floor, who)
-
-	case "lab set add":
-		id := c.fs.String("id", "", "set id")
-		kind := c.fs.String("kind", "", strings.Join(lab.Kinds, " | "))
-		path := c.fs.String("path", "", "folder")
-		cp := c.fs.Bool("copy", false, "copy the files into the Hive data folder (otherwise: by reference)")
-		conf := c.fs.Bool("confidential", false, "documents of the organisation / customers: never published anywhere")
-		c.fs.Parse(args)
-		a, err := c.app()
-		if err != nil {
-			return err
-		}
-		s, err := a.AddLabSet(*id, *kind, *path, *cp, *conf, who)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("set %s (%s, %s): %d files, %.1f MB\n", s.ID, s.Kind, s.Mode, s.Files, float64(s.Bytes)/1e6)
-		return nil
-
-	case "lab set rm":
-		id := c.fs.String("id", "", "set id")
-		c.fs.Parse(args)
-		a, err := c.app()
-		if err != nil {
-			return err
-		}
-		return a.RemoveLabSet(*id, who)
-
-	case "lab set list":
-		c.fs.Parse(args)
-		a, err := c.app()
-		if err != nil {
-			return err
-		}
-		sets, _ := a.DB.LabSets()
-		for _, s := range sets {
-			fmt.Printf("%-16s %-18s %-4s %6d files %9.1f MB  %s%s\n", s.ID, s.Kind, s.Mode, s.Files, float64(s.Bytes)/1e6, s.Path, map[bool]string{true: "  [confidential]", false: ""}[s.Confidential])
-		}
-		return nil
-
-	case "lab config":
-		sets := c.fs.String("sets", "", "comma-separated set ids required before publishing")
-		mode := c.fs.String("mode", "fast", "fast | full")
-		y := c.fs.Int("slower-yellow", 30, "% slower than the baseline: yellow")
-		r := c.fs.Int("slower-red", 100, "% slower than the baseline: red")
-		verdicts := c.fs.String("verdicts", "", "docscan-project folder (test-range/, ci/): gate G8 - DocScan verdicts")
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		var ids []string
-		for _, x := range strings.Split(*sets, ",") {
-			if x = strings.TrimSpace(x); x != "" {
-				ids = append(ids, x)
-			}
-		}
-		return a.SetLabConfig(w, workspace.Lab{Sets: ids, Mode: *mode, SlowerYellow: *y, SlowerRed: *r, Verdicts: *verdicts}, who)
-
-	case "lab run":
-		cand := c.fs.String("candidate", "", "built release vX.Y.Z")
-		base := c.fs.String("baseline", "", "vX.Y.Z | none | bundle / release folder (default: the last published release)")
-		mode := c.fs.String("mode", "", "fast | full (default: the workspace setting)")
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		lr, err := a.RunLab(w, *cand, *base, *mode, who, say)
-		if err != nil {
-			return err
-		}
-		printLab(lr)
-		if lr.Report.Result == lab.Red {
-			return fmt.Errorf("lab run #%d is red", lr.Run.ID)
-		}
-		return nil
-
-	case "lab report":
-		id := c.fs.Int64("id", 0, "lab run id")
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		lr, err := a.LabReport(w, *id)
-		if err != nil {
-			return err
-		}
-		printLab(lr)
-		return nil
-
-	case "lab runs":
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		runs, _ := a.DB.LabRuns(w.Cfg.Name)
-		for _, r := range runs {
-			fmt.Printf("#%-4d %s  %-24s vs %-24s %-4s %-6s %s\n", r.ID, r.Created.Local().Format("2006-01-02 15:04"), r.Candidate, r.Baseline, r.Mode, r.Result, r.By)
-		}
-		return nil
-
-	case "lab accept":
-		id := c.fs.Int64("id", 0, "lab run id")
-		key := c.fs.String("key", "", "item key from the report")
-		reason := c.fs.String("reason", "", "why this hit is fine")
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		lr, err := a.Accept(w, *id, *key, *reason, who)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("accepted; lab run #%d is now %s\n", *id, lr.Report.Result)
-		return nil
 
 	case "dupes ", "dupes drop-in", "dupes keep":
 		level := c.fs.String("level", "", "L0 | L1 | L4 (list: all)")
@@ -863,11 +726,11 @@ func run(cmd, sub string, args []string) error {
 		if err != nil {
 			return err
 		}
-		white, black, warns, err := a.Lists(w)
+		white, warns, err := a.Lists(w)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("sign and publish whitelist.json (%d entries) and blacklist.json (%d entries) of %s to %s\n", len(white.Entries), len(black.Entries), w.Cfg.Name, *target)
+		fmt.Printf("sign and publish whitelist.json (%d exceptions) of %s to %s\n", len(white.Entries), w.Cfg.Name, *target)
 		for _, x := range warns {
 			fmt.Printf("  warning %s[%d]: %s\n", x.Kind, x.Index, x.Text)
 		}
@@ -879,71 +742,6 @@ func run(cmd, sub string, args []string) error {
 			return err
 		}
 		fmt.Printf("published to %s\n", res.Location)
-		return nil
-
-	case "feeds config":
-		file := c.fs.String("file", "", "YAML with the feeds settings (no file - print the current ones; \"-\" - stdin)")
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		if *file == "" {
-			fmt.Print(hive.FeedsYAML(w.Cfg.Feeds))
-			return nil
-		}
-		var b []byte
-		if *file == "-" {
-			b, err = io.ReadAll(os.Stdin)
-		} else {
-			b, err = os.ReadFile(*file)
-		}
-		if err != nil {
-			return err
-		}
-		if err := a.SaveFeedsYAML(w, string(b), who); err != nil {
-			return err
-		}
-		fmt.Print(hive.FeedsYAML(w.Cfg.Feeds))
-		return nil
-
-	case "feeds run":
-		dry := c.fs.Bool("dry-run", false, "build, sign and check, do not publish")
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		lg, id, err := a.FeedRun(w, who, hive.FeedOptions{DryRun: *dry, Say: say})
-		fmt.Printf("feeds run #%d: own %d, feed %d %v (previous %d), %d bytes of %d\n", id, lg.Own, lg.Feed, lg.Taken, lg.Previous, lg.Bytes, lg.Limit)
-		if len(lg.Dropped) > 0 {
-			fmt.Printf("  not taken: %v\n", lg.Dropped)
-		}
-		for _, t := range lg.Targets {
-			st := "ok"
-			if t.Error != "" {
-				st = t.Error
-			}
-			fmt.Printf("  %s: %s %s\n", t.ID, t.Location, st)
-		}
-		for _, n := range lg.Notes {
-			fmt.Println("  note:", n)
-		}
-		return err
-
-	case "feeds runs":
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		runs, err := a.DB.FeedRuns(w.Cfg.Name, 30)
-		if err != nil {
-			return err
-		}
-		for _, r := range runs {
-			fmt.Printf("#%-4d %s  %-8s %-10s serial %-14d %s\n", r.ID, r.Started.Format("2006-01-02 15:04"), r.Trigger, r.By, r.Serial, r.Result)
-		}
 		return nil
 
 	case "critical source":
@@ -1127,7 +925,7 @@ func run(cmd, sub string, args []string) error {
 
 	case "keystore token":
 		name := c.fs.String("name", "", "token name (hive:NAME)")
-		use := c.fs.String("use", "", "abuse.ch | target:ID (push token) | read:ID (mirror read token of the PCs); needs --ws")
+		use := c.fs.String("use", "", "target:ID (push token) | read:ID (mirror read token of the PCs); needs --ws")
 		allow := c.fs.Bool("allow", false, "let daily jobs / the mirror use it without the passphrase")
 		note := c.fs.String("note", "", "what it is for")
 		replace := c.fs.Bool("replace", false, "replace a token with that name")
@@ -1209,19 +1007,18 @@ func run(cmd, sub string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("imported into %s: %d files, %d test files. Not imported: keys, secrets, targets, lab sets - set them up on this server.\n", w.Cfg.Name, n, b)
+		fmt.Printf("imported into %s: %d files, %d test files. Not imported: keys, secrets, targets - set them up on this server.\n", w.Cfg.Name, n, b)
 		return nil
 
 	case "backup ":
 		out := c.fs.String("out", "", "backup file (.tar.gz), must not exist")
 		noBlobs := c.fs.Bool("no-blobs", false, "leave out the blob store (test documents, release assets)")
-		withSets := c.fs.Bool("with-sets", false, "include the copied lab sets (may contain malware samples)")
 		c.fs.Parse(args)
 		a, err := c.app()
 		if err != nil {
 			return err
 		}
-		n, err := a.Backup(*out, !*noBlobs, *withSets)
+		n, err := a.Backup(*out, !*noBlobs)
 		if err != nil {
 			return err
 		}
@@ -1240,41 +1037,6 @@ func run(cmd, sub string, args []string) error {
 	}
 	fmt.Fprint(os.Stderr, usageText)
 	return fmt.Errorf("unknown command")
-}
-
-func printLab(lr *hive.LabResult) {
-	r := lr.Report
-	fmt.Printf("lab run #%d: %s vs %s (%s) - %s\n", lr.Run.ID, r.Candidate, r.Baseline, r.Mode, strings.ToUpper(r.Result))
-	for _, t := range r.Times {
-		base := ""
-		if t.HasBase {
-			base = fmt.Sprintf(" (baseline %.1fs)", t.Base)
-		}
-		fmt.Printf("  set %-14s %6d files  %.1fs%s  sandbox %s%s\n", t.Set, t.Files, t.Cand, base, t.Sandbox, map[bool]string{true: " [cached]", false: ""}[t.Cached])
-	}
-	for _, g := range r.Gates {
-		fmt.Printf("  %-6s %s  %s: %s\n", strings.ToUpper(g.Status), g.ID, g.Title, g.Detail)
-		for i, it := range g.Items {
-			if i == 15 {
-				fmt.Printf("           … %d more (web: /lab/report)\n", g.Total-15)
-				break
-			}
-			acc := ""
-			if it.Accepted != "" {
-				acc = "  [accepted: " + it.Accepted + "]"
-			} else if it.Key != "" && g.Status == "red" {
-				acc = "  key " + it.Key
-			}
-			fmt.Printf("           %s %s %s %s%s\n", it.Set, it.File, it.Rule, it.Detail, acc)
-		}
-	}
-	for _, c := range r.Categories {
-		fmt.Printf("  %-10s %-12s found %3d missed %3d false %3d", c.Set, c.Category, c.Found, c.Missed, c.False)
-		if c.HasBase {
-			fmt.Printf("   (baseline %d / %d / %d)", c.BaseFound, c.BaseMissed, c.BaseFalse)
-		}
-		fmt.Println()
-	}
 }
 
 func envOr(k, d string) string {

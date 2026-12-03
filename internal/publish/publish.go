@@ -3,7 +3,7 @@
 //	folder         тека / UNC (rules.mirror.url = ця тека): rules-manifest.json, .sig, DocScan-rules.zip (+ bundle)
 //	mirror-branch  гілка git-репозиторію дзеркала: ОДИН коміт без батьків з трьома файлами, force-push з lease
 //	               (PLAN.md 7: у гілці лише остання версія, архіви не нагромаджуються)
-//	lists-folder / lists-branch — те саме для whitelist.json(.sig) і blacklist.json(.sig)
+//	lists-folder / lists-branch — те саме для винятків: whitelist.json(.sig)
 //
 // Перед записом — версія (serial) на цілі має бути меншою; після запису — повна перевірка того, що лежить на цілі
 // (контракт DocScan), а якщо задано pcs_url — ще й так, як читають ПК.
@@ -267,7 +267,7 @@ func CurrentSerials(t workspace.Target, e Env) (map[string]int64, error) {
 	return out, nil
 }
 
-// Lists — опублікувати підписані списки (обидва разом) і перевірити записане так, як це робить updater.
+// Lists — опублікувати підписані винятки і перевірити записане так, як це робить updater.
 func Lists(ws workspace.Config, t workspace.Target, signed []*lists.Signed, keys []string, e Env) (*Result, error) {
 	if t.Public && ws.Visibility != "public" {
 		return nil, fmt.Errorf("target %s is public, workspace %s is private", t.ID, ws.Name)
@@ -298,6 +298,9 @@ func Lists(ws workspace.Config, t workspace.Target, signed []*lists.Signed, keys
 			if err := writeReplace(filepath.Join(t.Path, s.File), s.Data); err != nil {
 				return nil, err
 			}
+		}
+		for _, n := range obsoleteLists { // чорний список старих версій DocScan
+			os.Remove(filepath.Join(t.Path, n))
 		}
 		res.Location = t.Path
 		readBack = func(n string) ([]byte, error) { return os.ReadFile(filepath.Join(t.Path, n)) }
@@ -333,7 +336,7 @@ func Lists(ws workspace.Config, t workspace.Target, signed []*lists.Signed, keys
 		if err != nil {
 			return res, err
 		}
-		if _, _, err := lists.VerifySignedMax(data, sig, s.Kind, keys, cur[s.Kind], lists.Limit(ws.ListsMaxBytes())); err != nil {
+		if _, _, err := lists.VerifySignedMax(data, sig, s.Kind, keys, cur[s.Kind], lists.MaxSize); err != nil {
 			return res, fmt.Errorf("published %s does not pass the updater check: %w", s.File, err)
 		}
 	}

@@ -1,12 +1,12 @@
 {{define "listtable"}}{{$p := index . 0}}{{$kind := index . 1}}{{$rows := index . 2}}{{$total := index . 3}}
-<details class="add"><summary>+ Додати запис</summary>
+<details class="add"><summary>+ Додати виняток</summary>
 <form method="post" action="/lists/add" enctype="multipart/form-data" class="stack">
-  {{template "hidden" $p}}<input type="hidden" name="kind" value="{{$kind}}">
+  {{template "hidden" $p}}
   <label>path (маска: * у межах теки, ** будь-яка глибина, ?) <input name="path" placeholder="C:\Users\*\Desktop\App*.lnk"></label>
   <label>lnk_target (мережева тека-префікс) <input name="lnk_target" placeholder="\\fileserver\BIN\App\"></label>
   <label>sha256 <input name="sha256" pattern="[0-9a-fA-F]{64}" placeholder="або оберіть файл нижче"></label>
   <label>…або sha256 з файлу (рахується тут, сам файл не зберігається) <input type="file" name="file"></label>
-  <label>comment <input name="comment" required placeholder="навіщо цей запис"></label>
+  <label>comment <input name="comment" required placeholder="навіщо цей виняток"></label>
   <button>Додати</button>
 </form></details>
 {{if lt (len $rows) $total}}<p class="hint">Показано {{len $rows}} з {{$total}}.</p>{{end}}
@@ -16,7 +16,7 @@
   <td class="nw">{{.I}}</td>
   <td>{{with .E.Path}}<span class="kind">path</span><code>{{.}}</code><br>{{end}}{{with .E.LnkTarget}}<span class="kind">lnk</span><code>{{.}}</code><br>{{end}}{{with .E.SHA256}}<span class="kind">sha256</span><code title="{{.}}">{{short .}}…</code>{{end}}</td>
   <td>{{.E.Comment}}</td><td class="nw"><small>{{.E.By}} · {{.E.Added}}</small></td>
-  <td class="act"><form method="post" action="/lists/remove">{{template "hidden" $p}}<input type="hidden" name="kind" value="{{$kind}}"><input type="hidden" name="index" value="{{.I}}"><button class="small">прибрати</button></form></td>
+  <td class="act"><form method="post" action="/lists/remove">{{template "hidden" $p}}<input type="hidden" name="index" value="{{.I}}"><button class="small">прибрати</button></form></td>
 </tr>{{with .Warn}}<tr class="warnrow"><td></td><td colspan="4">{{range .}}⚠ {{.}}<br>{{end}}</td></tr>{{end}}{{else}}<tr><td colspan="5">{{if $p.Data.Q}}нічого не знайдено{{else}}порожньо{{end}}</td></tr>{{end}}
 </table></div>
 {{end}}
@@ -24,46 +24,33 @@
 {{define "lists"}}{{template "head" .}}
 {{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}
 <div class="listpage">
-<h1>Білий і чорний списки</h1>
+<h1>Винятки</h1>
 <div class="listnav">
-  <a class="tab {{if eq .Tab "white"}}on{{end}}" href="/lists?ws={{$ws}}&tab=white{{with .Q}}&q={{q .}}{{end}}">Білий список · {{len .White.Entries}}</a>
-  <a class="tab {{if eq .Tab "black"}}on{{end}}" href="/lists?ws={{$ws}}&tab=black{{with .Q}}&q={{q .}}{{end}}">Чорний список · {{len .Black.Entries}}</a>
-  <a class="tab {{if eq .Tab "feed"}}on{{end}}" href="/lists?ws={{$ws}}&tab=feed{{with .Q}}&q={{q .}}{{end}}">Чорний: стрічки · {{.FeedTotal}}</a>
+  <a class="tab {{if eq .Tab "white"}}on{{end}}" href="/lists?ws={{$ws}}&tab=white{{with .Q}}&q={{q .}}{{end}}">Винятки · {{len .White.Entries}}</a>
   <a class="tab {{if eq .Tab "publish"}}on{{end}}" href="/lists?ws={{$ws}}&tab=publish">Опублікувати{{if .All}} · ⚠ {{len .All}}{{end}}</a>
   {{if ne .Tab "publish"}}<form method="get" action="/lists"><input type="hidden" name="ws" value="{{$ws}}"><input type="hidden" name="tab" value="{{.Tab}}"><input type="search" name="q" value="{{.Q}}" placeholder="пошук: шлях, sha256, коментар"><button>Знайти</button>{{if .Q}}<a class="button" href="/lists?ws={{$ws}}&tab={{.Tab}}">×</a>{{end}}</form>{{end}}
 </div>
-{{if eq .Tab "white"}}<section class="card fill"><h2>Білий список (whitelist.json) — {{len .White.Entries}}</h2>{{template "listtable" (list4 $p "white" .WhiteRows (len .White.Entries))}}
-<p class="hint">Білий → файл не сканується. Не може дозволяти цілу теку чи сервер. Перевірка — тим самим кодом, що й на ПК (orglists.Parse).</p></section>{{end}}
-{{if eq .Tab "black"}}<section class="card fill"><h2>Чорний список (blacklist.json) — {{len .Black.Entries}}</h2>{{template "listtable" (list4 $p "black" .BlackRows (len .Black.Entries))}}
-<p class="hint">Порядок на ПК: чорний sha256 → білий → чорний path / lnk_target. Тут — записи організації; хеші зі Стрічок додаються під час публікації.</p></section>{{end}}
-{{if eq .Tab "feed"}}<section class="card fill"><h2>Чорний список: хеші зі стрічок — {{.FeedTotal}}</h2>
-<p>{{range $k, $v := .FeedBy}}<b>{{$k}}</b> {{$v}} · {{end}}{{if .FeedStored}}<span class="warn">накопичено в базі, у списку на ПК ще немає</span> — після першого запуску Стрічок (спершу Списки → Опублікувати){{else if .FeedSerial}}опубліковано {{.FeedAt}}, serial {{.FeedSerial}}{{else}}ще не публікувалось{{end}}
-· <a href="/feeds?ws={{$ws}}">Стрічки</a></p>
-{{if .FeedTotal}}<p class="hint">Показано {{len .FeedRows}}{{if lt (len .FeedRows) .FeedTotal}} (найновіші; решта — пошуком за sha256, родиною, датою){{end}}.</p>{{end}}
-<div class="scroll"><table class="lists"><tr><th>sha256</th><th>джерело · родина · тип</th><th class="nw">вперше</th></tr>
-{{range .FeedRows}}<tr><td><code class="copy">{{.SHA256}}</code></td><td>{{.Comment}}</td><td class="nw"><small>{{.Added}}</small></td></tr>
-{{else}}<tr><td colspan="3">{{if $p.Data.Q}}нічого не знайдено{{else}}порожньо — Стрічки → Запустити зараз (після першої публікації списків){{end}}</td></tr>{{end}}
-</table></div>
-<p class="hint">Хеші відомого ШПЗ з abuse.ch, перевірені на «відомо чистий» (CIRCL). Додаються до чорного списку під час публікації
-після записів організації; хеш з білого списку тут не з'являється. Прибрати хибний — винятки в налаштуваннях Стрічок.</p></section>{{end}}
+{{if eq .Tab "white"}}<section class="card fill"><h2>Винятки (whitelist.json) — {{len .White.Entries}}</h2>{{template "listtable" (list4 $p "white" .WhiteRows (len .White.Entries))}}
+<p class="hint">Файл, що підпадає під виняток, DocScan не перевіряє; усе інше перевіряється правилами YARA. Виняток не може дозволяти цілу
+теку чи сервер. Перевірка — тим самим кодом, що й на ПК (orglists.Parse). ПК беруть винятки з <code>lists.url</code> (на дзеркалі Hive — <code>…/mirror/&lt;ціль&gt;/lists</code>).</p></section>{{end}}
 {{if eq .Tab "publish"}}
 <section class="card" id="publish"><h2>Підписати й опублікувати</h2>
 {{if .Confirm}}
-  <p>Підписати обидва списки ключем списків (<b>{{keyid $p.WS.Cfg.ListsKey.Public}}</b>) з новим <code>serial</code> і опублікувати в <b>{{.Confirm.ID}}</b> ({{.Confirm.Kind}}: {{.Confirm.Path}}{{.Confirm.Repo}} {{.Confirm.Branch}}){{if .Confirm.Public}} — <b>ПУБЛІЧНА ціль</b>{{end}}?</p>
-  {{if .All}}<p class="warn">Є {{len .All}} зауважень (позначені ⚠ у вкладках списків) — перегляньте їх.</p>{{end}}
+  <p>Підписати винятки ключем списків (<b>{{keyid $p.WS.Cfg.ListsKey.Public}}</b>) з новим <code>serial</code> і опублікувати в <b>{{.Confirm.ID}}</b> ({{.Confirm.Kind}}: {{.Confirm.Path}}{{.Confirm.Repo}} {{.Confirm.Branch}}){{if .Confirm.Public}} — <b>ПУБЛІЧНА ціль</b>{{end}}?</p>
+  {{if .All}}<p class="warn">Є {{len .All}} зауважень (позначені ⚠ у вкладці «Винятки») — перегляньте їх.</p>{{end}}
   <form method="post" action="/lists/publish" class="row">{{template "hidden" $p}}<input type="hidden" name="target" value="{{.Confirm.ID}}">
     {{template "kdbx" $p}}
-    {{if and .Confirm.Public (not .Confirm.ListsPublic)}}<label><input type="checkbox" name="ack_public" required> Дозволяю публікувати списки організації
-    (білий список з адресами шар, власні записи чорного) у ПУБЛІЧНУ ціль {{.Confirm.ID}} — і щоденно (запишеться в ціль і журнал)</label>{{end}}
+    {{if and .Confirm.Public (not .Confirm.ListsPublic)}}<label><input type="checkbox" name="ack_public" required> Дозволяю публікувати винятки організації
+    (з адресами шар) у ПУБЛІЧНУ ціль {{.Confirm.ID}} (запишеться в ціль і журнал)</label>{{end}}
     <label>Введіть <b>yes</b> <input name="confirm" required autocomplete="off" placeholder="yes"></label><button class="primary">Підписати й опублікувати</button></form>
 {{else}}
   {{range .Targets}}<form method="get" action="/lists/publish" class="row"><input type="hidden" name="ws" value="{{$p.WS.Cfg.Name}}"><input type="hidden" name="target" value="{{.ID}}"><button>Опублікувати в {{.ID}} ({{.Kind}})</button></form>
-  {{else}}<p>Немає цілі для списків (lists-folder / lists-branch / редакції) — додайте на сторінці огляду.</p>{{end}}
-  <p class="hint">Підписані списки публікуються окремо від правил і від стрічок: у цілі редакцій оновлюються лише <code>whitelist.json</code> /
-  <code>blacklist.json</code> у теках редакцій зі списками. До чорного списку додаються записи стрічок з останнього запуску (якщо стрічки ввімкнено).</p>
-  <details><summary>Імпорт списку з файлу</summary>
+  {{else}}<p>Немає цілі для винятків (lists-folder / lists-branch / редакції) — додайте на сторінці огляду.</p>{{end}}
+  <p class="hint">Підписані винятки публікуються окремо від правил: у цілі редакцій оновлюється лише <code>whitelist.json</code> у теках
+  редакцій з винятками; <code>blacklist.json</code> старих версій DocScan з цілі прибирається.</p>
+  <details><summary>Імпорт винятків з файлу (whitelist.json)</summary>
   <form method="post" action="/import/list" enctype="multipart/form-data" class="row">{{template "hidden" $p}}
-    <select name="kind"><option value="white">білий</option><option value="black">чорний</option></select><input type="file" name="file" required><button>Імпортувати (замінить робочу копію)</button></form></details>
+    <input type="file" name="file" required><button>Імпортувати (замінить робочу копію)</button></form></details>
 {{end}}
 </section>{{end}}
 </div>

@@ -6,7 +6,7 @@
 //	rules/org/*.yar      власні правила виявлення (у пакеті — org/*.yar)
 //	critical/*.yar       правила критичної інформації (у пакеті — critical/*.yar)
 //	tests.yaml           тестові файли правил — лише sha256 у сховищі, самі файли не в git
-//	lists/whitelist.json, lists/blacklist.json   робочі копії списків (непідписані)
+//	lists/whitelist.json                         робоча копія винятків (непідписана)
 //	releases/vX.Y.Z.lock опубліковані релізи: усе, щоб відтворити пакет
 //
 // Кожна зміна — коміт (автор — хто зробив дію). Зразки ШПЗ і документи сюди не потрапляють: Commit відмовляє,
@@ -26,7 +26,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
-	"github.com/rifatismailov/Anthophila_Hive/internal/lab"
 	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
 )
 
@@ -75,7 +74,9 @@ type Config struct {
 	ListsKey     Key      `yaml:"lists_key"`
 	VersionFloor string   `yaml:"version_floor,omitempty"` // остання офіційна версія на ПК: перша своя має бути більшою
 	Targets      []Target `yaml:"targets,omitempty"`
-	Lab          Lab      `yaml:"lab,omitempty"`
+	// LegacyLab — розділ lab: старих просторів (Лабораторію з Hive прибрано): читається, щоб hive.yaml відкривався,
+	// і зникає з файлу при наступному збереженні.
+	LegacyLab map[string]any `yaml:"lab,omitempty"`
 	// FourEyes — публікує не той, хто зібрав реліз; у публічну ціль — лише після схвалення рецензентом (не тим, хто
 	// зібрав). Для сервера організації — увімкнено.
 	FourEyes bool `yaml:"four_eyes,omitempty"`
@@ -83,19 +84,9 @@ type Config struct {
 	Editions []Edition `yaml:"editions,omitempty"`
 	// CriticalSource — критичні правила з приватного git-репозиторію (docscan-critical) за токеном; nil — ручний імпорт.
 	CriticalSource *CriticalSource `yaml:"critical_source,omitempty"`
-	// Feeds — щоденний чорний список зі стрічок відомого ШПЗ (feeds.go); nil — вимкнено.
-	Feeds *Feeds `yaml:"feeds,omitempty"`
-}
-
-// Lab — лабораторія простору: які набори Hive обов'язкові перед публікацією і пороги.
-type Lab struct {
-	Sets         []string `yaml:"sets,omitempty"`          // id наборів (hive lab set add); порожньо — лабораторія не вимагається
-	Mode         string   `yaml:"mode,omitempty"`          // fast | full (перед релізом)
-	SlowerYellow int      `yaml:"slower_yellow,omitempty"` // % сповільнення — жовте (30)
-	SlowerRed    int      `yaml:"slower_red,omitempty"`    // % сповільнення — червоне (100)
-	// Verdicts — чекаут docscan-project (test-range/, ci/): гейт G8 «вердикти DocScan» (75 зразків полігону проти
-	// ci/expected-verdicts.tsv); порожньо — HIVE_DOCSCAN_PROJECT або без гейту.
-	Verdicts string `yaml:"verdicts,omitempty"`
+	// LegacyFeeds — розділ feeds: старих просторів (стрічки й чорний список з Hive прибрано, DocScan v1.0.11 його не
+	// має): читається, щоб hive.yaml відкривався, і зникає з файлу при наступному збереженні.
+	LegacyFeeds map[string]any `yaml:"feeds,omitempty"`
 }
 
 // Source — sources/<id>.yaml. MVP-a: лише kind=git, role=rules-tree (готове дерево правил як yara-docscan-rules).
@@ -180,6 +171,19 @@ func Open(dir string) (*WS, error) {
 	w := &WS{Dir: dir, Repo: &gitx.Repo{Dir: dir}}
 	if err := readYAML(filepath.Join(dir, "hive.yaml"), &w.Cfg); err != nil {
 		return nil, err
+	}
+	// старі простори: розділи lab / feeds і чорний список у редакціях — читаються й відкидаються (редакція лише з
+	// чорним списком зникає: їй більше нічого публікувати)
+	w.Cfg.LegacyLab, w.Cfg.LegacyFeeds = nil, nil
+	if len(w.Cfg.Editions) > 0 {
+		var eds []Edition
+		for _, e := range w.Cfg.Editions {
+			e.Black = false
+			if e.Rules || e.White {
+				eds = append(eds, e)
+			}
+		}
+		w.Cfg.Editions = eds
 	}
 	if len(w.Cfg.Editions) > 0 { // id редакції — ім'я теки на цілі: без "../" навіть у правленому вручну hive.yaml
 		if err := CheckEditions(w.Cfg.Editions); err != nil {
@@ -391,20 +395,6 @@ func IsBinary(head []byte) bool {
 		}
 	}
 	return bytes.IndexByte(head, 0) >= 0
-}
-
-// Accepted — lab/accepted.yaml: перевірені людиною спрацювання.
-func (w *WS) Accepted() ([]lab.Accepted, error) {
-	var a []lab.Accepted
-	if _, err := os.Stat(filepath.Join(w.Dir, "lab", "accepted.yaml")); err != nil {
-		return nil, nil
-	}
-	return a, readYAML(filepath.Join(w.Dir, "lab", "accepted.yaml"), &a)
-}
-
-// SaveAccepted — записати список прийнятих.
-func (w *WS) SaveAccepted(a []lab.Accepted) error {
-	return writeYAML(filepath.Join(w.Dir, "lab", "accepted.yaml"), a)
 }
 
 // Vendor — генератор вендорних правил простору (vendor/config.yaml + vendor/selection.txt); nil — генератора немає

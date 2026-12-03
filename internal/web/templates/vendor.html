@@ -40,7 +40,7 @@
 {{end}}</pre></details>{{end}}
 {{if ne .From .To}}<form method="post" action="/vendor/pin">{{template "hidden" $p}}<input type="hidden" name="source" value="{{.Source}}"><input type="hidden" name="commit" value="{{.To}}">
 <button class="primary">Закріпити {{short .To}}</button></form>{{else}}<p>Вже закріплено тут.</p>{{end}}
-<p class="hint">Після закріплення — збирання і лабораторія покажуть вплив на чистих документах і ШПЗ.</p>
+<p class="hint">Після закріплення — збирання і тести покажуть вплив на тестових файлах; далі перевірка на ПК.</p>
 </section>{{end}}
 <section class="card"><h2>YARA-Forge — дзеркало</h2>
 <p class="hint">Hive щодня забирає новий реліз YARA-Forge (core, extended, full, журнал) з sha256 — вхід для джерела <code>yara-forge</code> вище; на ПК напряму не йде.
@@ -72,8 +72,8 @@
 <form method="post" action="/ws/import" enctype="multipart/form-data" class="row">{{template "hidden" $p}}
   <input type="file" name="archive" accept=".gz,.tgz" required><button class="primary">Імпортувати</button></form>
 <p class="hint">Архів — «Налаштування → Експорт простору» на тому Hive (або <code>hive ws export</code>): база DocScan (policy), вендори
-(джерела, вибір, DROP / INFO), рішення, власні й критичні правила, білий і чорний списки, тести з файлами, редакції, стрічки.
-Ключі, секрети, цілі й набори лабораторії не переносяться — налаштуйте їх тут.</p></section>{{end}}
+(джерела, вибір, DROP / INFO), рішення, власні й критичні правила, винятки, тести з файлами, редакції.
+Ключі, секрети й цілі не переносяться — налаштуйте їх тут.</p></section>{{end}}
 <details><summary>Інакше: імпорт налаштувань з build_vendor_rules.py (старий спосіб)</summary>
 <form method="post" action="/vendor/import" class="stack card">{{template "hidden" $p}}
   <label>build_vendor_rules.py <input name="script" required placeholder="/srv/…/tools/build_vendor_rules.py"></label>

@@ -24,7 +24,6 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/install"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/orglists"
-	"github.com/rifatismailov/Anthophila_Hive/internal/feeds"
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/lists"
 	"github.com/rifatismailov/Anthophila_Hive/internal/publish"
@@ -50,10 +49,8 @@ type App struct {
 	Unlock secrets.Unlock // пароль сховища ключів / бази KeePassXC на час однієї дії (CLI — з терміналу, веб — з форми)
 	Keys   secrets.Keystore
 	Auth   *auth.Store
-	// Updater — docscan-updater (DocScan services/cmd/updater): -CheckList перед публікацією списку зі стрічок.
-	Updater string
-	// FeedEndpoints / HTTP — адреси й клієнт для стрічок (nil — справжні; тести підставляють свій сервер).
-	FeedEndpoints *feeds.Endpoints
+	// ForgeEndpoint / HTTP — адреса релізів YARA-Forge і клієнт ("" / nil — справжні; тести підставляють свій сервер).
+	ForgeEndpoint string
 	HTTP          *http.Client
 }
 
@@ -517,21 +514,21 @@ func (a *App) ImportCritical(w *workspace.WS, repo, who string) (nRules, nTests 
 	return nRules, nTests, a.ReindexOwn(w)
 }
 
-// ImportList — список з файлу (перевірка orglists.Parse; serial не переноситься: його ставить підпис).
-func (a *App) ImportList(w *workspace.WS, kind, path, who string) (int, error) {
+// ImportList — винятки з файлу (whitelist.json; перевірка orglists.Parse; serial не переноситься: його ставить підпис).
+func (a *App) ImportList(w *workspace.WS, path, who string) (int, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return 0, err
 	}
-	l, err := orglists.Parse(b, kind)
+	l, err := orglists.Parse(b)
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", path, err)
 	}
-	if err := lists.Save(filepath.Join(w.Dir, "lists"), kind, l); err != nil {
+	if err := lists.Save(filepath.Join(w.Dir, "lists"), "white", l); err != nil {
 		return 0, err
 	}
-	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("%s list: %d entries", kind, len(l.Entries)))
-	return len(l.Entries), a.commit(w, fmt.Sprintf("import %s list (%d entries)", kind, len(l.Entries)), who)
+	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("exceptions: %d entries", len(l.Entries)))
+	return len(l.Entries), a.commit(w, fmt.Sprintf("import exceptions (%d entries)", len(l.Entries)), who)
 }
 
 // ---------------------------------------------------------------- власні правила
@@ -704,66 +701,46 @@ func (a *App) RunTests(w *workspace.WS, kind, name string) ([]checks.TestResult,
 	return checks.RunRuleTests(a.Tools, kind, rulesPath, files)
 }
 
-// ---------------------------------------------------------------- списки
+// ---------------------------------------------------------------- винятки
 
-// Lists — робочі копії списків і зауваження.
-func (a *App) Lists(w *workspace.WS) (white, black *orglists.List, warns []lists.Warning, err error) {
-	dir := filepath.Join(w.Dir, "lists")
-	if white, err = lists.Load(dir, "white"); err != nil {
-		return
+// Lists — робоча копія винятків (whitelist.json) і зауваження. Чорного списку DocScan більше не має (v1.0.11):
+// blacklist.json старих просторів не читається і не публікується.
+func (a *App) Lists(w *workspace.WS) (white *orglists.List, warns []lists.Warning, err error) {
+	if white, err = lists.Load(filepath.Join(w.Dir, "lists"), "white"); err != nil {
+		return nil, nil, err
 	}
-	if black, err = lists.Load(dir, "black"); err != nil {
-		return
-	}
-	return white, black, lists.Warnings(white, black), nil
+	return white, lists.Warnings(white), nil
 }
 
-// SaveList — зберегти робочу копію (перевірка orglists.Parse).
-func (a *App) SaveList(w *workspace.WS, kind string, l *orglists.List, msg, who string) error {
-	if err := lists.Save(filepath.Join(w.Dir, "lists"), kind, l); err != nil {
+// SaveList — зберегти робочу копію винятків (перевірка orglists.Parse).
+func (a *App) SaveList(w *workspace.WS, l *orglists.List, msg, who string) error {
+	if err := lists.Save(filepath.Join(w.Dir, "lists"), "white", l); err != nil {
 		return err
 	}
-	a.DB.Audit(w.Cfg.Name, who, "list", kind+": "+msg)
-	return a.commit(w, kind+" list: "+msg, who)
+	a.DB.Audit(w.Cfg.Name, who, "list", "exceptions: "+msg)
+	return a.commit(w, "exceptions: "+msg, who)
 }
 
-// SignLists — підписати обидва списки ключем списків (serial більший за той, що на цілі, якщо ціль задана).
-func (a *App) SignLists(w *workspace.WS, published map[string]int64) ([]*lists.Signed, error) {
+// SignList — підписати винятки ключем списків (serial більший за той, що вже на цілі).
+func (a *App) SignList(w *workspace.WS, published int64) (*lists.Signed, error) {
 	seed, err := a.seed(w.Cfg.ListsKey, "lists")
 	if err != nil {
 		return nil, err
 	}
-	white, black, _, err := a.Lists(w)
+	white, _, err := a.Lists(w)
 	if err != nil {
 		return nil, err
 	}
-	// записи стрічок з останнього запуску — щоб публікація не затерла їх списком лише організації
-	if black, err = a.effectiveBlack(w, white, black); err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	var out []*lists.Signed
-	for _, x := range []struct {
-		kind string
-		l    *orglists.List
-	}{{"white", white}, {"black", black}} {
-		s, err := lists.SignMax(x.l, x.kind, seed, w.Cfg.ListsKey.Public, published[x.kind], now, lists.Limit(w.Cfg.ListsMaxBytes()))
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, nil
+	return lists.SignMax(white, "white", seed, w.Cfg.ListsKey.Public, published, time.Now(), lists.MaxSize)
 }
 
-// PublishLists — підписати й опублікувати списки (окремо від правил і стрічок): ціль списків — обидва файли; ціль
-// редакцій — лише теки редакцій зі списками (пакети правил не чіпаються). Чорний — записи організації + записи
-// стрічок з останнього запуску.
+// PublishLists — підписати й опублікувати винятки (окремо від правил): ціль списків — whitelist.json; ціль
+// редакцій — лише теки редакцій з винятками (пакети правил не чіпаються).
 func (a *App) PublishLists(w *workspace.WS, targetID, who string, say func(string, ...any)) (*publish.Result, error) {
 	return a.PublishListsAck(w, targetID, who, false, say)
 }
 
-// PublishListsAck — PublishLists; ackPublic — людина дозволяє списки організації в цю публічну ціль (записується в ціль).
+// PublishListsAck — PublishLists; ackPublic — людина дозволяє винятки організації в цю публічну ціль (записується в ціль).
 func (a *App) PublishListsAck(w *workspace.WS, targetID, who string, ackPublic bool, say func(string, ...any)) (*publish.Result, error) {
 	t, err := w.Target(targetID)
 	if err != nil {
@@ -775,7 +752,7 @@ func (a *App) PublishListsAck(w *workspace.WS, targetID, who string, ackPublic b
 		if err := a.SaveTarget(w, nt, who); err != nil {
 			return nil, err
 		}
-		a.DB.Audit(w.Cfg.Name, who, "publish", "lists of the organisation allowed on the PUBLIC target "+t.ID)
+		a.DB.Audit(w.Cfg.Name, who, "publish", "exceptions of the organisation allowed on the PUBLIC target "+t.ID)
 		t = &nt
 	}
 	e, err := a.env(w, *t, say)
@@ -783,56 +760,70 @@ func (a *App) PublishListsAck(w *workspace.WS, targetID, who string, ackPublic b
 		return nil, err
 	}
 	var cur map[string]publish.EditionState
-	published := map[string]int64{}
+	var published int64
 	if IsEditionsTarget(*t) {
 		if cur, err = publish.CurrentEditions(*t, e); err != nil {
 			return nil, err
 		}
 		for _, c := range cur {
-			for k, v := range c.Serials {
-				if v > published[k] {
-					published[k] = v
-				}
+			if v := c.Serials["white"]; v > published {
+				published = v
 			}
 		}
-	} else if published, err = publish.CurrentSerials(*t, e); err != nil {
-		return nil, err
+	} else {
+		ser, err := publish.CurrentSerials(*t, e)
+		if err != nil {
+			return nil, err
+		}
+		published = ser["white"]
 	}
-	signed, err := a.SignLists(w, published)
+	white, err := a.SignList(w, published)
 	if err != nil {
 		return nil, err
 	}
-	var white, black *lists.Signed
-	for _, s := range signed {
-		if s.Kind == "white" {
-			white = s
-		} else {
-			black = s
-		}
-	}
 	var res *publish.Result
 	if IsEditionsTarget(*t) {
-		var tl FeedTargetLog
-		res, err = a.publishFeedLists(w, *t, e, cur, white, black, a.feedRoot(w, signed), &tl)
+		res, err = a.publishEditionLists(w, *t, e, cur, white)
 	} else {
-		res, err = publish.Lists(w.Cfg, *t, signed, []string{w.Cfg.ListsKey.Public}, e)
+		res, err = publish.Lists(w.Cfg, *t, []*lists.Signed{white}, []string{w.Cfg.ListsKey.Public}, e)
 	}
 	status := "ok"
 	if err != nil {
 		status = err.Error()
 	}
-	for _, s := range signed {
-		loc := t.Path
-		if res != nil {
-			loc = res.Location
-		}
-		a.DB.AddPublication(store.Publication{WS: w.Cfg.Name, What: s.Kind + "list", Version: fmt.Sprint(s.Serial), Target: t.ID, At: time.Now(), By: who, Location: loc, Result: status})
+	loc := t.Path
+	if res != nil {
+		loc = res.Location
 	}
-	a.DB.Audit(w.Cfg.Name, who, "publish", fmt.Sprintf("lists -> %s: %s", t.ID, status))
-	if err == nil {
-		a.noteOwnPublished(w, black.Serial)
-	}
+	a.DB.AddPublication(store.Publication{WS: w.Cfg.Name, What: "whitelist", Version: fmt.Sprint(white.Serial), Target: t.ID, At: time.Now(), By: who, Location: loc, Result: status})
+	a.DB.Audit(w.Cfg.Name, who, "publish", fmt.Sprintf("exceptions -> %s: %s", t.ID, status))
 	return res, err
+}
+
+// publishEditionLists — винятки в теки редакцій цілі editions-*, що їх містять (пакети правил не чіпаються).
+func (a *App) publishEditionLists(w *workspace.WS, t workspace.Target, e publish.Env, cur map[string]publish.EditionState, white *lists.Signed) (*publish.Result, error) {
+	up := publish.ListsUpdate{Workspace: w.Cfg.Name, ListsKey: w.Cfg.ListsKey.Public,
+		PublicAck: t.ListsPublic != "",
+		Message:   fmt.Sprintf("DocScan exceptions: serial %d, %d entries (Anthophila_Hive, %s)", white.Serial, white.Entries, w.Cfg.Name)}
+	eds, err := w.Cfg.TargetEditions(t)
+	if err != nil {
+		return nil, err
+	}
+	var skipped []string
+	for _, ed := range eds {
+		if !ed.White {
+			continue
+		}
+		if _, there := cur[ed.ID]; !there && ed.Rules {
+			skipped = append(skipped, ed.ID)
+			continue
+		}
+		up.Editions = append(up.Editions, publish.EditionLists{ID: ed.ID, Lists: []*lists.Signed{white}})
+	}
+	if len(skipped) > 0 && e.Say != nil {
+		e.Say("editions not yet on %s (publish a rules release first): %s", t.ID, strings.Join(skipped, ", "))
+	}
+	return publish.EditionsLists(w.Cfg, t, up, cur, e)
 }
 
 // ---------------------------------------------------------------- збирання
@@ -1055,9 +1046,6 @@ func (a *App) Publish(w *workspace.WS, version, targetID, who string, say func(s
 	}
 	if rel.Result != "PASS" {
 		return nil, fmt.Errorf("%s was not fully checked (%s): set DocScan yara / yarac and build again", version, rel.Result)
-	}
-	if err := a.labGate(w, rel); err != nil {
-		return nil, err
 	}
 	if err := a.fourEyes(w, rel, t0(w, targetID), who); err != nil {
 		return nil, err
@@ -1323,7 +1311,7 @@ func (a *App) Approve(w *workspace.WS, version, who, note string) error {
 	return nil
 }
 
-// PutToken — токен (git push, API релізів, читання дзеркала, Auth-Key abuse.ch) у сховище ключів: hive:<назва>.
+// PutToken — токен (git push, API релізів, читання дзеркала, API YARA-Forge) у сховище ключів: hive:<назва>.
 func (a *App) PutToken(name string, value []byte, who string, replace bool) error {
 	return a.AddToken(TokenInput{Name: name, Value: value, Replace: replace}, who)
 }
@@ -1335,7 +1323,7 @@ type TokenInput struct {
 	Replace bool
 	Note    string        // для чого (для людей)
 	WS      *workspace.WS // простір прив'язки (nil — без прив'язки)
-	Use     string        // "abuse.ch" — ключ стрічок простору; "target:<id>" — токен запису цілі; "" — нічого
+	Use     string        // "target:<id>" — токен запису цілі; "" — нічого
 	Auto    bool          // дозволити розкладу (щоденні задачі без пароля сховища)
 }
 
@@ -1355,8 +1343,6 @@ func (a *App) AddToken(in TokenInput, who string) error {
 	note := strings.TrimSpace(in.Note)
 	if note == "" {
 		switch {
-		case in.Use == "abuse.ch":
-			note = "abuse.ch Auth-Key (стрічки відомого ШПЗ)"
 		case strings.HasPrefix(in.Use, "target:"):
 			note = "запис у ціль " + strings.TrimPrefix(in.Use, "target:")
 		case strings.HasPrefix(in.Use, "read:"):
@@ -1377,14 +1363,6 @@ func (a *App) AddToken(in TokenInput, who string) error {
 	ref := "hive:" + in.Name
 	switch {
 	case in.WS == nil || in.Use == "":
-	case in.Use == "abuse.ch":
-		f := &workspace.Feeds{KnownGood: true, Schedule: "03:00"}
-		if in.WS.Cfg.Feeds != nil {
-			x := *in.WS.Cfg.Feeds
-			f = &x
-		}
-		f.AuthKey = ref
-		return a.SaveFeeds(in.WS, f, who)
 	case strings.HasPrefix(in.Use, "target:"):
 		return a.SetTargetToken(in.WS, strings.TrimPrefix(in.Use, "target:"), ref, who)
 	case strings.HasPrefix(in.Use, "read:"):

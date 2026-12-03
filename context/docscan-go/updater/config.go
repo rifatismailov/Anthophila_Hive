@@ -1,5 +1,7 @@
 package main
 
+// Опис: docscan-project/DOCSCAN.md#updater — updater.json.
+
 import (
 	"bytes"
 	"encoding/json"
@@ -10,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"docscan/watcher/manifest"
+	"docscan/services/pkg/manifest"
 )
 
 // Config — updater.json (<DataDir>\update\updater.json; пише install.ps1 з параметрів -Update*, далі його можна
@@ -43,7 +45,7 @@ type Rules struct {
 	Mirror Mirror `json:"mirror"` // режим mirror: окрема тека з релізом правил; порожньо — та сама, що й для програми
 }
 
-// Lists — білий / чорний списки організації з ЇЇ дзеркала (lists.go): whitelist.json / blacklist.json + .sig,
+// Lists — винятки організації з ЇЇ дзеркала (lists.go): whitelist.json + .sig,
 // підписані ключем організації (public_keys — окремо від extra_public_keys: цей ключ не підпише програму).
 type Lists struct {
 	URL             string   `json:"url"`               // https://lists.org.local/docscan/ або \\server\share\docscan; "" — лише вручну
@@ -65,6 +67,23 @@ const DefaultRepo = "rifatismailov/yara-docscan"
 
 var repoRe = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 var windowRe = regexp.MustCompile(`^(\d\d):(\d\d)-(\d\d):(\d\d)$`)
+
+// checkConfigFile — -CheckConfig: те саме, що loadConfig, і ще невідомі поля — помилка (друкарська помилка в назві
+// поля інакше мовчки дала б значення за замовчуванням). Файлу немає — помилка.
+func checkConfigFile(path, dataDir string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	d := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))))
+	d.DisallowUnknownFields()
+	var c Config
+	if err := d.Decode(&c); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	_, err = loadConfig(path, dataDir)
+	return err
+}
 
 // loadConfig читає updater.json; немає файлу — значення за замовчуванням (github, кожні 6 год).
 func loadConfig(path, dataDir string) (*Config, error) {

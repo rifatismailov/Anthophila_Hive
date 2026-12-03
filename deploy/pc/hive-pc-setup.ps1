@@ -80,7 +80,7 @@ if (Test-Path "Cert:\LocalMachine\Root\$($ca.Thumbprint)") {
 Step "Hive mirror $HiveUrl"
 $rulesBase = "$HiveUrl/mirror/$Target/$Edition"
 $listsBase = "$HiveUrl/mirror/$Target/lists"
-foreach ($u in "$rulesBase/rules-manifest.json", "$listsBase/blacklist.json.sig") {
+foreach ($u in "$rulesBase/rules-manifest.json", "$listsBase/whitelist.json.sig") {
   try {
     $r = Invoke-WebRequest -Uri $u -Headers @{ Authorization = "token $Token" } -UseBasicParsing -Method Head -TimeoutSec 30
     Ok "$u ($($r.StatusCode))"
@@ -88,7 +88,7 @@ foreach ($u in "$rulesBase/rules-manifest.json", "$listsBase/blacklist.json.sig"
     $code = $null; if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
     switch ($code) {
       401     { Fail "wrong token ($u)" }
-      404     { Write-Host "WARN $u is not published yet (Hive: Releases -> Publish to $Target; Lists -> Publish)" -ForegroundColor Yellow }
+      404     { Write-Host "WARN $u is not published yet (Hive: Releases -> Publish to $Target; Exceptions -> Publish)" -ForegroundColor Yellow }
       429     { Fail 'too many wrong tokens from this PC - wait 10 minutes' }
       default { Fail "$u - $($_.Exception.Message) (firewall: TCP 443 to the Hive server?)" }
     }

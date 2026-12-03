@@ -278,15 +278,6 @@ func FromAudit(ws, who, action, detail string) Event {
 		if strings.Contains(detail, "PUBLIC") {
 			e.Event, e.Severity = "publish.public_allowed", High
 		}
-	case "feeds":
-		e.Event = "feeds"
-	case "lab":
-		e.Event = "lab.run"
-		if strings.HasSuffix(detail, "RED") {
-			e.Severity, e.Outcome = Medium, "failure"
-		}
-	case "lab-set":
-		e.Event, e.Severity = "lab.set_changed", Medium
 	case "download":
 		e.Event = "release.download"
 	}

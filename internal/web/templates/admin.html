@@ -1,0 +1,64 @@
+{{define "dupes"}}{{template "head" .}}
+{{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}
+<h1>Дублікати правил</h1>
+<p>L0 — однаковий текст: <b>{{index .Count "L0"}}</b> · L1 — те саме тіло (інші назви, порядок, ідентифікатори): <b>{{index .Count "L1"}}</b> ·
+L2 — схожі (≥ 80% спільних рядків): <b>{{index .Count "L2"}}</b> · L3 — варіант (ті самі рядки + додаткова умова): <b>{{index .Count "L3"}}</b> ·
+L4 — однакова назва, різні правила: <b>{{index .Count "L4"}}</b> · розв'язано (лишено одне): {{index .Count "resolved"}}
+(<a href="/dupes?ws={{$ws}}&all=1">показати й розв'язані</a>)</p>
+<p class="row"><a href="/dupes?ws={{$ws}}">усі</a> <a href="/dupes?ws={{$ws}}&level=L0">L0</a> <a href="/dupes?ws={{$ws}}&level=L1">L1</a> <a href="/dupes?ws={{$ws}}&level=L2">L2</a> <a href="/dupes?ws={{$ws}}&level=L3">L3</a> <a href="/dupes?ws={{$ws}}&level=L4">L4</a></p>
+<section class="card"><h2>Відкинути копії з файлу</h2>
+<form method="post" action="/dupes/drop-in" class="row">{{template "hidden" $p}}
+  <input name="pattern" required size="40" placeholder="general/yara-rules-core.yar">
+  <button>Відкинути копії з цих файлів (у групі лишається член з іншого файлу)</button></form>
+<p class="hint">Правило, на яке посилаються інші, не відкидається; власні правила — лише редагуванням. Спершу буде показано, що саме відкинеться.</p>
+{{with .Plan}}<div class="card gate-yellow"><h3>Буде відкинуто: {{.N}} правил (копії з «{{.Pattern}}»)</h3>
+<pre>{{range .Lines}}{{.}}
+{{end}}{{if gt .N 50}}… та інші{{end}}</pre>
+{{if .N}}<form method="post" action="/dupes/drop-in" class="row">{{template "hidden" $p}}<input type="hidden" name="pattern" value="{{.Pattern}}"><input type="hidden" name="n" value="{{.N}}">
+<label>Введіть число <b>{{.N}}</b> <input name="confirm" required autocomplete="off" size="6" placeholder="{{.N}}"></label><button class="primary">Відкинути</button></form>{{end}}</div>{{end}}</section>
+<p class="hint">L2 — схожі правила, різні: вирішуйте, переглянувши обидва. L3 — друге правило — варіант першого (спрацює лише там, де вже спрацьовує перше). L4 — однакова назва в правил, що компілюються разом: перейменуйте або виправте власне правило.</p>
+<div class="scroll tall"><table class="dupes"><tr><th>правило</th><th>джерело</th><th>файл</th><th></th></tr>
+{{range .Groups}}{{$g := .}}<tr class="grp"><td colspan="4"><b>{{.Level}}</b> · {{len .Members}} правил</td></tr>
+{{range .Members}}{{$id := printf "%s|%s|%s" .Origin .File .Name}}<tr {{if index $g.Dropped $id}}class="dropped"{{end}}>
+<td><a href="/rule?ws={{$ws}}&origin={{.Origin}}&file={{.File}}&name={{.Name}}">{{.Name}}</a></td><td class="nw">{{.Origin}}</td><td><small>{{.File}}</small></td>
+<td class="act">{{with index $g.Dropped $id}}<small>відкинуто: {{.}}</small>{{else}}{{if ne $g.Level "L4"}}<form method="post" action="/dupes/keep">{{template "hidden" $p}}
+<input type="hidden" name="level" value="{{$g.Level}}"><input type="hidden" name="key" value="{{$g.Key}}"><input type="hidden" name="keep" value="{{$id}}"><button class="small">лишити це, решту відкинути</button></form>{{end}}{{end}}</td></tr>{{end}}
+{{else}}<tr><td colspan="4">дублікатів немає</td></tr>{{end}}</table></div>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "settings"}}{{template "head" .}}
+{{$p := .}}{{$c := .WS.Cfg}}{{with .Data}}
+<h1>Налаштування {{$c.Name}}</h1>
+<section class="card"><h2>Версія на ПК</h2>
+<form method="post" action="/settings/floor" class="row">{{template "hidden" $p}}
+<label>Офіційна версія правил, що вже стоїть на ПК: <input name="floor" value="{{$c.VersionFloor}}" placeholder="v1.0.0"></label><button>Зберегти</button></form>
+<p class="hint">ПК ставлять лише новішу версію: перша власна версія простору буде більшою за цю і за все, що вже лежить на цілях.</p></section>
+
+{{if $p.Can.admin}}<section class="card"><h2>Експорт простору</h2>
+<form method="post" action="/ws/export" class="row">{{template "hidden" $p}}<button>Завантажити архів простору</button></form>
+<p class="hint">Для перенесення на інший Hive («Правила джерел → Перенести простір»): база, вендори, рішення, власні й критичні правила,
+винятки, тести з файлами, редакції. Містить дані організації (адреси шар, критичні правила, тестові документи) — не в git
+і не поштою; після імпорту видаліть.</p></section>{{end}}
+
+<section class="card"><h2>Цілі публікації</h2>
+<table>{{range $c.Targets}}<tr><td>{{.ID}}</td><td>{{.Kind}}</td><td><small>{{.Path}}{{.Repo}} {{.Branch}}</small></td>
+<td><form method="post" action="/target/delete">{{template "hidden" $p}}<input type="hidden" name="id" value="{{.ID}}"><button class="small">прибрати</button></form></td></tr>{{end}}</table>
+<p class="hint">Додати ціль — на сторінці огляду.</p></section>
+
+<section class="card"><h2>Відтворити опублікований реліз</h2>
+<form method="post" action="/reproduce" class="row">{{template "hidden" $p}}<input name="v" required placeholder="v1.0.1"><button>Зібрати заново і звірити кожен файл</button></form>
+{{with .Reproduce}}{{if .Err}}<p class="error">{{.Err}}</p>{{else if .Diff}}<p class="error">{{.Version}} не відтворюється: {{len .Diff}} з {{.Files}} файлів</p><pre>{{range .Diff}}{{.}}
+{{end}}</pre>{{else}}<p class="flash">{{.Version}} відтворюється: усі {{.Files}} файлів мають sha256 підписаного маніфесту</p>{{end}}{{end}}
+</section>
+
+<section class="card"><h2>Перевірити пакет правил</h2>
+<form method="post" action="/verify" class="row">{{template "hidden" $p}}
+<input name="path" required size="50" placeholder="DocScan-rules-bundle.zip, тека релізу або https://…/тека" value="{{.Path}}">
+<input name="newer" size="8" placeholder="vX.Y.Z на цілі"><button>Перевірити (як ПК)</button></form>
+<p class="hint">Ключі: простору і офіційний ключ DocScan.</p>
+{{if .VerifyErr}}<p class="error">{{.VerifyErr}}</p>{{end}}
+{{with .Verify}}{{template "report" .}}{{end}}
+</section>
+{{end}}
+{{template "foot" .}}{{end}}

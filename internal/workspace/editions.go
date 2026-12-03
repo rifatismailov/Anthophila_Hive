@@ -13,8 +13,9 @@ type Edition struct {
 	Rules       bool   `yaml:"rules"`    // пакет правил (правила виявлення джерел завжди, якщо Rules)
 	Own         bool   `yaml:"own"`      // власні правила виявлення організації (rules/org)
 	Critical    bool   `yaml:"critical"` // правила критичної інформації (critical/)
-	White       bool   `yaml:"white"`    // білий список
-	Black       bool   `yaml:"black"`    // чорний список
+	White       bool   `yaml:"white"`    // винятки (whitelist.json)
+	// Black — застаріле (чорного списку в DocScan більше немає): читається зі старих hive.yaml і ігнорується.
+	Black bool `yaml:"black,omitempty"`
 	// NoPolicy — без docscan-policy.yar (лише вендорні правила; docscan-index.yar підключає тільки file-index.yar)
 	NoPolicy bool `yaml:"no_policy,omitempty"`
 }
@@ -29,10 +30,7 @@ func (e Edition) Sensitive() []string {
 		out = append(out, "правила критичної інформації (що саме шукає DLP)")
 	}
 	if e.White {
-		out = append(out, "білий список (чому ПК довіряють без перевірки)")
-	}
-	if e.Black {
-		out = append(out, "чорний список")
+		out = append(out, "винятки (що ПК не перевіряють)")
 	}
 	return out
 }
@@ -77,10 +75,7 @@ func (e Edition) Contents() string {
 		}
 	}
 	if e.White {
-		add("білий список")
-	}
-	if e.Black {
-		add("чорний список")
+		add("винятки")
 	}
 	if s == "" {
 		return "порожньо"
@@ -88,21 +83,22 @@ func (e Edition) Contents() string {
 	return s
 }
 
-// DefaultEditions — набір за замовчуванням (змінюється на сторінці «Редакції»).
+// DefaultEditions — набір за замовчуванням (змінюється на сторінці «Редакції»). Id — частина адреси для ПК
+// (rules.mirror.url = <ціль>/<id>), тому старі id лишено і після того, як чорний список прибрано.
 func DefaultEditions() []Edition {
 	return []Edition{
-		{ID: "full", Title: "Повна", Rules: true, Own: true, Critical: true, White: true, Black: true,
-			Description: "Усе: правила виявлення джерел і власні, правила критичної інформації, білий і чорний списки. Для ПК організації."},
-		{ID: "full-black", Title: "Повна без білого списку", Rules: true, Own: true, Critical: true, Black: true,
-			Description: "Усі правила і чорний список, без білого: кожен файл сканується, винятків немає."},
-		{ID: "nocrit-black", Title: "Без критичних правил, з чорним списком", Rules: true, Own: true, Black: true,
-			Description: "Правила виявлення ШПЗ (джерела і власні) і чорний список; без пошуку критичної інформації в документах."},
+		{ID: "full", Title: "Повна", Rules: true, Own: true, Critical: true, White: true,
+			Description: "Усе: правила виявлення джерел і власні, правила критичної інформації, винятки. Для ПК організації."},
+		{ID: "full-black", Title: "Повна без винятків", Rules: true, Own: true, Critical: true,
+			Description: "Усі правила, без винятків: кожен файл перевіряється. (Id історичний — колись тут був чорний список.)"},
+		{ID: "nocrit-black", Title: "Без критичних правил", Rules: true, Own: true,
+			Description: "Правила виявлення ШПЗ (джерела і власні), без пошуку критичної інформації в документах. Те саме, що nocrit; id лишено, бо ПК уже читають цю теку (колись тут був чорний список)."},
 		{ID: "nocrit", Title: "Лише виявлення ШПЗ", Rules: true, Own: true,
-			Description: "Правила виявлення ШПЗ (джерела і власні), без критичних правил і без списків."},
+			Description: "Правила виявлення ШПЗ (джерела і власні), без критичних правил і без винятків."},
 		{ID: "vendor", Title: "Лише правила джерел", Rules: true, NoPolicy: true,
 			Description: "Тільки вендорні правила виявлення з відкритих джерел (signature-base, YARA-Forge тощо) з рішеннями організації: без policy DocScan (docscan-policy.yar) і без нічого власного; точка входу — file-index.yar (docscan-index.yar лише підключає його)."},
-		{ID: "lists", Title: "Лише списки", White: true, Black: true,
-			Description: "Тільки білий і чорний списки — для ПК, що беруть правила з іншого місця."},
+		{ID: "lists", Title: "Лише винятки", White: true,
+			Description: "Тільки винятки організації (whitelist.json) — для lists.url на ПК."},
 	}
 }
 
@@ -138,8 +134,8 @@ func CheckEditions(es []Edition) error {
 		if e.Title == "" {
 			return fmt.Errorf("edition %s: a title is needed", e.ID)
 		}
-		if !e.Rules && !e.White && !e.Black {
-			return fmt.Errorf("edition %s: neither rules nor lists", e.ID)
+		if !e.Rules && !e.White {
+			return fmt.Errorf("edition %s: neither rules nor exceptions", e.ID)
 		}
 		if !e.Rules && (e.Own || e.Critical || e.NoPolicy) {
 			return fmt.Errorf("edition %s: own / critical rules need the rules package", e.ID)

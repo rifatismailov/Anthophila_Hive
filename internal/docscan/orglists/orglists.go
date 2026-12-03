@@ -1,6 +1,7 @@
-// Package orglists — білий і чорний списки організації (whitelist.json / blacklist.json): формат, сувора перевірка
-// і зіставлення файлу з записами. Спільний для docscan-watcher (застосовує списки) і docscan-updater (перевіряє й
-// ставить списки з дзеркала організації) — щоб обидва вирішували однаково.
+// Package orglists — винятки (whitelist.json): формат, сувора перевірка і зіставлення файлу з записами. Файл, що
+// підпадає під запис, DocScan не перевіряє; усе інше перевіряється YARA-правилами. Спільний для docscan-watcher
+// (застосовує винятки), docscan-updater (перевіряє й ставить список організації з дзеркала) і веб-інтерфейсу
+// (локальні винятки ПК) — щоб усі вирішували однаково.
 //
 //	{
 //	  "schema": 1,
@@ -14,12 +15,16 @@
 //
 // Поля запису (потрібне хоча б одне; якщо кілька — файл має збігтися з УСІМА):
 //
-//	path        де лежить файл: повний шлях з маскою; * — будь-що в межах однієї теки, ** — будь-яка глибина, ? — один символ
-//	lnk_target  куди веде ярлик (.lnk): мережева тека \\сервер\шара\ (у чорному списку можна й увесь сервер \\сервер\)
+//	path        де лежить файл: повний шлях з маскою; * — будь-що в межах однієї теки, ** — будь-яка глибина
+//	            ("**\" — нуль або більше тек: C:\Users\*\Downloads\**\*.exe бере і Downloads\a.exe, і Downloads\x\a.exe),
+//	            ? — один символ
+//	lnk_target  куди веде ярлик (.lnk): мережева тека \\сервер\шара\ (не цілий сервер)
 //	sha256      вміст файлу (хеш)
 //
 // comment / added / by — для людей (навіщо, коли, хто). Регістр літер не важливий.
 package orglists
+
+// Опис: docscan-project/DOCSCAN.md#lists — формат і перевірка списків (спільне для всіх служб).
 
 import (
 	"bytes"
@@ -33,7 +38,7 @@ import (
 // Schema — версія формату.
 const Schema = 1
 
-// List — whitelist.json або blacklist.json.
+// List — whitelist.json (винятки організації або локальні винятки ПК).
 type List struct {
 	Schema      int     `json:"schema"`
 	Serial      int64   `json:"serial,omitempty"`
@@ -58,9 +63,9 @@ var (
 	globMap = map[string]*regexp.Regexp{}
 )
 
-// Parse — суворе читання: невідоме поле, інша схема, неправильний запис — помилка з номером запису.
-// kind — "white" або "black" (у білому списку обмеження суворіші: не цілий сервер, не «всі файли теки»).
-func Parse(b []byte, kind string) (*List, error) {
+// Parse — суворе читання: невідоме поле, інша схема, неправильний запис — помилка з номером запису. Виняток не може
+// бути надто широким: не «всі файли теки», не цілий сервер.
+func Parse(b []byte) (*List, error) {
 	d := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))))
 	d.DisallowUnknownFields()
 	var l List
@@ -77,14 +82,14 @@ func Parse(b []byte, kind string) (*List, error) {
 		return nil, fmt.Errorf(`"serial" must not be negative`)
 	}
 	for i := range l.Entries {
-		if err := checkEntry(&l.Entries[i], kind); err != nil {
+		if err := checkEntry(&l.Entries[i]); err != nil {
 			return nil, fmt.Errorf("entries[%d]: %w", i, err)
 		}
 	}
 	return &l, nil
 }
 
-func checkEntry(e *Entry, kind string) error {
+func checkEntry(e *Entry) error {
 	if e.Path == "" && e.LnkTarget == "" && e.SHA256 == "" {
 		return fmt.Errorf(`give "path", "lnk_target" and/or "sha256"`)
 	}
@@ -104,11 +109,9 @@ func checkEntry(e *Entry, kind string) error {
 				return fmt.Errorf(`path %q: no "." or ".." parts`, e.Path)
 			}
 		}
-		if kind == "white" {
-			name := p[strings.LastIndex(p, `\`)+1:]
-			if strings.Trim(name, "*?.") == "" {
-				return fmt.Errorf("path %q: the white list cannot allow every file of a folder - name the files (App*.lnk, setup.exe)", e.Path)
-			}
+		name := p[strings.LastIndex(p, `\`)+1:]
+		if strings.Trim(name, "*?.") == "" {
+			return fmt.Errorf("path %q: an exception cannot allow every file of a folder - name the files (App*.lnk, setup.exe)", e.Path)
 		}
 		e.Path = strings.TrimSpace(e.Path)
 	}
@@ -126,8 +129,8 @@ func checkEntry(e *Entry, kind string) error {
 				return fmt.Errorf(`lnk_target %q: empty, "." or ".." part`, e.LnkTarget)
 			}
 		}
-		if kind == "white" && len(parts) < 2 {
-			return fmt.Errorf(`lnk_target %q: the white list needs a share (\\server\share\), not a whole server`, e.LnkTarget)
+		if len(parts) < 2 {
+			return fmt.Errorf(`lnk_target %q: an exception needs a share (\\server\share\), not a whole server`, e.LnkTarget)
 		}
 		e.LnkTarget = `\\` + strings.Join(parts, `\`) + `\`
 	}
@@ -155,7 +158,10 @@ func glob(pat string) *regexp.Regexp {
 	for i := 0; i < len(pat); i++ {
 		switch c := pat[i]; c {
 		case '*':
-			if i+1 < len(pat) && pat[i+1] == '*' {
+			if i+2 < len(pat) && pat[i+1] == '*' && pat[i+2] == '\\' {
+				b.WriteString(`(?:.*\\)?`) // "**\" — нуль або більше тек: Downloads\**\*.exe бере і Downloads\a.exe
+				i += 2
+			} else if i+1 < len(pat) && pat[i+1] == '*' {
 				b.WriteString(`.*`)
 				i++
 			} else {
@@ -164,7 +170,10 @@ func glob(pat string) *regexp.Regexp {
 		case '?':
 			b.WriteString(`[^\\]`)
 		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
+			// pat[i:i+1], НЕ string(c): string(байт) — це руна з таким номером, тож кожен байт кирилиці (UTF-8 —
+			// два байти на літеру) ставав іншим символом, і маска з кирилицею не збігалась навіть сама з собою
+			// (виняток «...\МАРКЕТИНГ\...\app.exe» не діяв)
+			b.WriteString(regexp.QuoteMeta(pat[i : i+1]))
 		}
 	}
 	b.WriteString("$")
@@ -220,62 +229,31 @@ func (e *Entry) Match(f File, target *string) bool {
 	return true
 }
 
-// Decision — що робити з файлом за списками.
-type Decision struct {
-	Action string // "block" | "allow" | "" (списки до файлу не стосуються — звичайне сканування)
-	List   string // "black" | "white"
-	Index  int    // номер запису
-	Entry  Entry
-	Target string // ціль ярлика, якщо її дізнавались
-}
-
-// Decide — порядок: 1) чорний за sha256 (відомий шкідливий файл — завжди); 2) білий (файл без сканування);
-// 3) чорний за шляхом / ціллю ярлика; 4) нічого. Так своя програма з sha256 у білому проходить навіть з теки, де
-// *.exe заборонені, а відомий шкідливий файл — ніколи.
-func Decide(white, black *List, f File) Decision {
+// Allow — перший запис винятків, з яким файл збігається: (номер запису, ціль ярлика, якщо її дізнавались; -1 — немає).
+func Allow(l *List, f File) (int, string) {
+	if l == nil {
+		return -1, ""
+	}
 	target := "\x00"
-	res := func(a, l string, i int, e Entry) Decision {
-		d := Decision{Action: a, List: l, Index: i, Entry: e}
-		if target != "\x00" {
-			d.Target = target
-		}
-		return d
-	}
-	if black != nil {
-		for i := range black.Entries {
-			if e := &black.Entries[i]; e.SHA256 != "" && e.Match(f, &target) {
-				return res("block", "black", i, *e)
+	for i := range l.Entries {
+		if l.Entries[i].Match(f, &target) {
+			if target == "\x00" {
+				target = ""
 			}
+			return i, target
 		}
 	}
-	if white != nil {
-		for i := range white.Entries {
-			if e := &white.Entries[i]; e.Match(f, &target) {
-				return res("allow", "white", i, *e)
-			}
-		}
-	}
-	if black != nil {
-		for i := range black.Entries {
-			if e := &black.Entries[i]; e.SHA256 == "" && e.Match(f, &target) {
-				return res("block", "black", i, *e)
-			}
-		}
-	}
-	d := res("", "", -1, Entry{})
-	return d
+	return -1, ""
 }
 
-// NeedsTarget — у списках є записи з lnk_target (тоді ярлик треба спершу просканувати без лікування, щоб узнати ціль).
-func NeedsTarget(lists ...*List) bool {
-	for _, l := range lists {
-		if l == nil {
-			continue
-		}
-		for _, e := range l.Entries {
-			if e.LnkTarget != "" {
-				return true
-			}
+// NeedsTarget — у списку є записи з lnk_target (тоді ярлик треба спершу просканувати без лікування, щоб узнати ціль).
+func NeedsTarget(l *List) bool {
+	if l == nil {
+		return false
+	}
+	for _, e := range l.Entries {
+		if e.LnkTarget != "" {
+			return true
 		}
 	}
 	return false
