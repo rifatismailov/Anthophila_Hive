@@ -46,16 +46,15 @@ func TestRuleNamesCyrillic(t *testing.T) {
 	}
 }
 
-// Справжні файли критичних правил з context/ (кількість правил звірено з grep "^rule").
-func TestRuleNamesContext(t *testing.T) {
+// Справжні файли: приклад критичних правил і політика DocScan з шаблону (кількість правил звірено з grep "^rule").
+func TestRuleNamesFiles(t *testing.T) {
 	for f, n := range map[string]int{
-		"../../context/docscan-critical/critical/zsu.yar":      2,
-		"../../context/docscan-critical/org-rules-example.yar": 27,
-		"../../context/yara-docscan-rules/docscan-policy.yar":  45,
+		"../checks/testdata/critical-example.yar":          27,
+		"../hive/template/default/base/docscan-policy.yar": 45,
 	} {
 		b, err := os.ReadFile(f)
 		if err != nil {
-			t.Skipf("%v", err)
+			t.Fatal(err)
 		}
 		got := len(RuleNames(string(b)))
 		if n >= 0 && got != n {

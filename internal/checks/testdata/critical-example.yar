@@ -1,6 +1,6 @@
 /*
   SAMPLE critical-information rules of a made-up organisation (ТОВ «Ромашка-Трейд") - for testing DocScan pass 3
-  with docscan-project/test-critical/eval_sensitive.py. NOT shipped: every organisation writes its own rules
+  (Hive tests: lint and rule-name parsing). NOT shipped: every organisation writes its own rules
   (docscan-project/CRITICAL-RULES.md).
 
   The text is normalised: lower case, one space between words, no line breaks. Cyrillic: quantifiers count BYTES

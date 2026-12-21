@@ -78,11 +78,11 @@ func TestLintImport(t *testing.T) {
 }
 
 // Правила, написані за CRITICAL-RULES.md, не мають давати помилок лінтера.
-func TestLintContextRules(t *testing.T) {
-	for _, p := range []string{"../../context/docscan-critical/critical/zsu.yar", "../../context/docscan-critical/org-rules-example.yar"} {
+func TestLintExampleRules(t *testing.T) {
+	for _, p := range []string{"testdata/critical-example.yar"} {
 		b, err := os.ReadFile(p)
 		if err != nil {
-			t.Skip(err)
+			t.Fatal(err)
 		}
 		fs := LintCritical(string(b))
 		if HasErrors(fs) {

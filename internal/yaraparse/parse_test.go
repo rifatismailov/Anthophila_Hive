@@ -1,8 +1,6 @@
 package yaraparse
 
 import (
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -79,30 +77,3 @@ func TestRemove(t *testing.T) {
 	}
 }
 
-// Вендорні файли з context/ (у т.ч. ReversingLabs .yara): кількість правил = кількість заголовків за grep.
-func TestParseVendorSamples(t *testing.T) {
-	files, _ := filepath.Glob("../../context/yara-docscan-rules/samples/*")
-	if len(files) == 0 {
-		t.Skip("no samples")
-	}
-	for _, p := range files {
-		b, _ := os.ReadFile(p)
-		f := Parse(string(b))
-		n := 0
-		for _, l := range strings.Split(string(b), "\n") {
-			s := strings.TrimSpace(l)
-			s = strings.TrimPrefix(strings.TrimPrefix(s, "private "), "global ")
-			if strings.HasPrefix(s, "rule ") {
-				n++
-			}
-		}
-		if len(f.Rules) != n {
-			t.Errorf("%s: %d rules, grep says %d", filepath.Base(p), len(f.Rules), n)
-		}
-		for _, r := range f.Rules {
-			if r.Condition == "" {
-				t.Errorf("%s: %s has no condition", filepath.Base(p), r.Name)
-			}
-		}
-	}
-}
