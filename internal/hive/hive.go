@@ -515,20 +515,26 @@ func (a *App) ImportCritical(w *workspace.WS, repo, who string) (nRules, nTests 
 }
 
 // ImportList — винятки з файлу (whitelist.json; перевірка orglists.Parse; serial не переноситься: його ставить підпис).
-func (a *App) ImportList(w *workspace.WS, path, who string) (int, error) {
+// Старі записи path / lnk_target (DocScan до 2026-12-22) не переносяться: ignored — що саме відкинуто (виняток —
+// лише за sha256).
+func (a *App) ImportList(w *workspace.WS, path, who string) (n int, ignored []string, err error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	l, err := orglists.Parse(b)
 	if err != nil {
-		return 0, fmt.Errorf("%s: %w", path, err)
+		return 0, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := lists.Save(filepath.Join(w.Dir, "lists"), "white", l); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("exceptions: %d entries", len(l.Entries)))
-	return len(l.Entries), a.commit(w, fmt.Sprintf("import exceptions (%d entries)", len(l.Entries)), who)
+	msg := fmt.Sprintf("exceptions: %d entries", len(l.Entries))
+	if len(l.Ignored) > 0 {
+		msg += fmt.Sprintf(", %d old path / lnk_target entries dropped (sha256 only)", len(l.Ignored))
+	}
+	a.DB.Audit(w.Cfg.Name, who, "import", msg)
+	return len(l.Entries), l.Ignored, a.commit(w, "import "+msg, who)
 }
 
 // ---------------------------------------------------------------- власні правила

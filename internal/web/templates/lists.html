@@ -2,11 +2,10 @@
 <details class="add"><summary>+ Додати виняток</summary>
 <form method="post" action="/lists/add" enctype="multipart/form-data" class="stack">
   {{template "hidden" $p}}
-  <label>path (маска: * у межах теки, ** будь-яка глибина, ?) <input name="path" placeholder="C:\Users\*\Desktop\App*.lnk"></label>
-  <label>lnk_target (мережева тека-префікс) <input name="lnk_target" placeholder="\\fileserver\BIN\App\"></label>
-  <label>sha256 <input name="sha256" pattern="[0-9a-fA-F]{64}" placeholder="або оберіть файл нижче"></label>
+  <label>sha256 (Get-FileHash &lt;файл&gt;) <input name="sha256" pattern="[0-9a-fA-F]{64}" placeholder="або оберіть файл нижче"></label>
   <label>…або sha256 з файлу (рахується тут, сам файл не зберігається) <input type="file" name="file"></label>
-  <label>comment <input name="comment" required placeholder="навіщо цей виняток"></label>
+  <label>comment <input name="comment" required placeholder="навіщо цей виняток; шлях файлу, якщо відомий (C:\Apps\App.exe)"></label>
+  <p class="hint">Виняток — лише за вмістом файлу (sha256): змінений файл має інший хеш і знову перевіряється.</p>
   <button>Додати</button>
 </form></details>
 {{if lt (len $rows) $total}}<p class="hint">Показано {{len $rows}} з {{$total}}.</p>{{end}}
@@ -14,7 +13,7 @@
 <tr><th>#</th><th>запис</th><th>коментар</th><th class="nw">хто · коли</th><th></th></tr>
 {{range $rows}}<tr>
   <td class="nw">{{.I}}</td>
-  <td>{{with .E.Path}}<span class="kind">path</span><code>{{.}}</code><br>{{end}}{{with .E.LnkTarget}}<span class="kind">lnk</span><code>{{.}}</code><br>{{end}}{{with .E.SHA256}}<span class="kind">sha256</span><code title="{{.}}">{{short .}}…</code>{{end}}</td>
+  <td><span class="kind">sha256</span><code title="{{.E.SHA256}}">{{short .E.SHA256}}…</code></td>
   <td>{{.E.Comment}}</td><td class="nw"><small>{{.E.By}} · {{.E.Added}}</small></td>
   <td class="act"><form method="post" action="/lists/remove">{{template "hidden" $p}}<input type="hidden" name="index" value="{{.I}}"><button class="small">прибрати</button></form></td>
 </tr>{{with .Warn}}<tr class="warnrow"><td></td><td colspan="4">{{range .}}⚠ {{.}}<br>{{end}}</td></tr>{{end}}{{else}}<tr><td colspan="5">{{if $p.Data.Q}}нічого не знайдено{{else}}порожньо{{end}}</td></tr>{{end}}
@@ -28,16 +27,18 @@
 <div class="listnav">
   <a class="tab {{if eq .Tab "white"}}on{{end}}" href="/lists?ws={{$ws}}&tab=white{{with .Q}}&q={{q .}}{{end}}">Винятки · {{len .White.Entries}}</a>
   <a class="tab {{if eq .Tab "publish"}}on{{end}}" href="/lists?ws={{$ws}}&tab=publish">Опублікувати{{if .All}} · ⚠ {{len .All}}{{end}}</a>
-  {{if ne .Tab "publish"}}<form method="get" action="/lists"><input type="hidden" name="ws" value="{{$ws}}"><input type="hidden" name="tab" value="{{.Tab}}"><input type="search" name="q" value="{{.Q}}" placeholder="пошук: шлях, sha256, коментар"><button>Знайти</button>{{if .Q}}<a class="button" href="/lists?ws={{$ws}}&tab={{.Tab}}">×</a>{{end}}</form>{{end}}
+  {{if ne .Tab "publish"}}<form method="get" action="/lists"><input type="hidden" name="ws" value="{{$ws}}"><input type="hidden" name="tab" value="{{.Tab}}"><input type="search" name="q" value="{{.Q}}" placeholder="пошук: sha256, коментар"><button>Знайти</button>{{if .Q}}<a class="button" href="/lists?ws={{$ws}}&tab={{.Tab}}">×</a>{{end}}</form>{{end}}
 </div>
-{{if eq .Tab "white"}}<section class="card fill"><h2>Винятки (whitelist.json) — {{len .White.Entries}}</h2>{{template "listtable" (list4 $p "white" .WhiteRows (len .White.Entries))}}
-<p class="hint">Файл, що підпадає під виняток, DocScan не перевіряє; усе інше перевіряється правилами YARA. Виняток не може дозволяти цілу
-теку чи сервер. Перевірка — тим самим кодом, що й на ПК (orglists.Parse). ПК беруть винятки з <code>lists.url</code> (на дзеркалі Hive — <code>…/mirror/&lt;ціль&gt;/lists</code>).</p></section>{{end}}
+{{if eq .Tab "white"}}<section class="card fill"><h2>Винятки (whitelist.json) — {{len .White.Entries}}</h2>
+{{with .ListWarn}}<div class="warn">{{range .}}⚠ {{.}}<br>{{end}}</div>{{end}}{{template "listtable" (list4 $p "white" .WhiteRows (len .White.Entries))}}
+<p class="hint">Файл з таким sha256 DocScan не перевіряє; усе інше перевіряється правилами YARA. Винятків за шляхом і за ціллю ярлика
+немає: вони пропускали без перевірки будь-який файл, покладений у таку теку. Перевірка — тим самим кодом, що й на ПК (orglists.ParseNew). ПК беруть винятки з <code>lists.url</code> (на дзеркалі Hive — <code>…/mirror/&lt;ціль&gt;/lists</code>).</p></section>{{end}}
 {{if eq .Tab "publish"}}
 <section class="card" id="publish"><h2>Підписати й опублікувати</h2>
 {{if .Confirm}}
   <p>Підписати винятки ключем списків (<b>{{keyid $p.WS.Cfg.ListsKey.Public}}</b>) з новим <code>serial</code> і опублікувати в <b>{{.Confirm.ID}}</b> ({{.Confirm.Kind}}: {{.Confirm.Path}}{{.Confirm.Repo}} {{.Confirm.Branch}}){{if .Confirm.Public}} — <b>ПУБЛІЧНА ціль</b>{{end}}?</p>
   {{if .All}}<p class="warn">Є {{len .All}} зауважень (позначені ⚠ у вкладці «Винятки») — перегляньте їх.</p>{{end}}
+  {{with .ListWarn}}<div class="warn">{{range .}}⚠ {{.}}<br>{{end}}</div>{{end}}
   <form method="post" action="/lists/publish" class="row">{{template "hidden" $p}}<input type="hidden" name="target" value="{{.Confirm.ID}}">
     {{template "kdbx" $p}}
     {{if and .Confirm.Public (not .Confirm.ListsPublic)}}<label><input type="checkbox" name="ack_public" required> Дозволяю публікувати винятки організації

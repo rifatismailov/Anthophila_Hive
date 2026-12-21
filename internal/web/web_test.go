@@ -230,9 +230,12 @@ func TestFlowThroughForms(t *testing.T) {
 	if code != http.StatusSeeOther {
 		t.Fatalf("lists add %d", code)
 	}
-	code, _, _ = postForm(t, s, ts, "/lists/add", url.Values{"path": {`C:\Users\*\Downloads\*`}, "comment": {"bad"}})
+	code, _, _ = postForm(t, s, ts, "/lists/add", url.Values{"comment": {"no hash"}})
 	if code != http.StatusBadRequest {
-		t.Fatalf("white list allowing a whole folder accepted: %d", code)
+		t.Fatalf("exception without sha256 accepted: %d", code)
+	}
+	if page := get(t, ts, "/lists?ws=org"); strings.Contains(page, `name="path"`) || strings.Contains(page, `name="lnk_target"`) {
+		t.Fatal("exception form still asks for path / lnk_target")
 	}
 	_, body, _ = postForm(t, s, ts, "/lists/publish", url.Values{"target": {"lists"}, "confirm": {"no"}})
 	if !strings.Contains(body, "Введіть") {
@@ -806,7 +809,7 @@ func TestWorkspaceTransfer(t *testing.T) {
 	if resp, err := sessions[ts.URL].c.Post(ts.URL+"/own/test/add", mw.FormDataContentType(), &buf); err != nil || resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("test add: %v", err)
 	}
-	postForm(t, s, ts, "/lists/add", url.Values{"path": {`C:\Program Files\App\app.exe`}, "comment": {"app"}})
+	postForm(t, s, ts, "/lists/add", url.Values{"sha256": {strings.Repeat("e", 64)}, "comment": {`app (C:\Program Files\App\app.exe)`}})
 	// експорт
 	v := url.Values{"csrf": {sessions[ts.URL].csrf}, "ws": {"org"}}
 	resp, err := sessions[ts.URL].c.PostForm(ts.URL+"/ws/export", v)

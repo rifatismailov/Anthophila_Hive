@@ -53,7 +53,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 	if _, _, err := a.ImportCritical(w, crit, "tester"); err != nil {
 		t.Fatal(err)
 	}
-	a.ImportList(w, filepath.Join(d, "whitelist.json"), "tester")
+	a.ImportList(w, filepath.Join(d, "whitelist.json"), "tester") //nolint
 	if _, saved, err := a.SaveOwnRule(w, "org", "inc.yar", "rule ORG_Inc { strings: $a = \"inc-marker\" condition: $a }\n", "tester"); !saved || err != nil {
 		t.Fatal(err)
 	}

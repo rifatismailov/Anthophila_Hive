@@ -33,6 +33,8 @@ func listsCLI(args []string) (int, bool) {
 		return newListKeyCmd(args[1:]), true
 	case "-SignList":
 		return signListCmd(args[1:]), true
+	case "-EncryptOld":
+		return encryptOldCmd(args[1:]), true
 	}
 	return 0, false
 }
@@ -50,7 +52,7 @@ func checkListCmd(kind, p string) int {
 	b, err := os.ReadFile(p)
 	if err == nil {
 		var l *orglists.List
-		if l, err = orglists.Parse(b); err == nil {
+		if l, err = orglists.ParseNew(b); err == nil { // exceptions by sha256 only
 			fmt.Printf("OK: %d entries (serial %d)\n", len(l.Entries), l.Serial)
 			return 0
 		}

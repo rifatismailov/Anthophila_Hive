@@ -71,7 +71,7 @@ func TestEndToEnd(t *testing.T) {
 	if nr, nt, err := a.ImportCritical(w, crit, "tester"); err != nil || nr != 1 || nt != 2 {
 		t.Fatalf("import critical: %d %d %v", nr, nt, err)
 	}
-	if n, err := a.ImportList(w, white, "tester"); err != nil || n != 1 {
+	if n, _, err := a.ImportList(w, white, "tester"); err != nil || n != 1 {
 		t.Fatalf("import list: %d %v", n, err)
 	}
 	// бібліотека
@@ -104,7 +104,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("white %d", len(wl.Entries))
 	}
 	_ = warns
-	wl.Entries = append(wl.Entries, orglists.Entry{Path: `C:\Users\*\Desktop\App*.lnk`, LnkTarget: `\\fileserver\BIN\App\`, Comment: "app shortcut"})
+	wl.Entries = append(wl.Entries, orglists.Entry{SHA256: strings.Repeat("d", 64), Comment: `app (C:\Apps\App.exe)`})
 	if err := a.SaveList(w, wl, "add App shortcut", "tester"); err != nil {
 		t.Fatal(err)
 	}

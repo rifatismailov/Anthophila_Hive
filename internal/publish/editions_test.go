@@ -95,7 +95,7 @@ func TestEditionsFolderAndBranch(t *testing.T) {
 			b, _ := exec.Command("git", "--git-dir", bare, "show", "main:"+p).Output()
 			return string(b)
 		}
-		if r := get("README.md"); !strings.Contains(r, "| [Повна](full/)") || !strings.Contains(r, `"mode": "mirror"`) {
+		if r := get("README.md"); !strings.Contains(r, "| [Повна](full/)") || !strings.Contains(r, `"mode": "mirror"`) || !strings.Contains(r, `"mirror": { "url": "`+DocScanReleases+`" }`) {
 			t.Fatalf("%s: root README:\n%s", tg.ID, r)
 		}
 		if r := get("lists/README.md"); strings.Contains(r, `"rules"`) || !strings.Contains(r, `"lists": { "url"`) {

@@ -893,6 +893,7 @@ type listsData struct {
 	Q         string              // пошук за записами
 	Tab       string              // white | publish — що показано
 	WhiteRows []listRow           // що показати (усі або знайдені)
+	ListWarn  []string            // зауваження до всього списку (старі записи path / lnk_target)
 	Warn      map[string][]string // "white:3" -> зауваження
 	All       []lists.Warning
 	Targets   []workspace.Target
@@ -910,7 +911,7 @@ func listRows(kind string, l *orglists.List, q string, warn map[string][]string)
 	q = strings.ToLower(strings.TrimSpace(q))
 	var out []listRow
 	for i, e := range l.Entries {
-		if q != "" && !strings.Contains(strings.ToLower(e.Path+" "+e.LnkTarget+" "+e.SHA256+" "+e.Comment+" "+e.By+" "+e.Added), q) {
+		if q != "" && !strings.Contains(strings.ToLower(e.SHA256+" "+e.Comment+" "+e.By+" "+e.Added), q) {
 			continue
 		}
 		out = append(out, listRow{I: i, E: e, Warn: warn[fmt.Sprintf("%s:%d", kind, i)]})
@@ -937,6 +938,7 @@ func (s *Server) listsPage(w http.ResponseWriter, r *http.Request, ws *workspace
 		d.Warn[k] = append(d.Warn[k], x.Text)
 	}
 	d.WhiteRows = listRows("white", d.White, d.Q, d.Warn)
+	d.ListWarn = d.Warn["white:-1"]
 	for _, t := range ws.Cfg.Targets {
 		if strings.HasPrefix(t.Kind, "lists-") || hive.IsEditionsTarget(t) { // редакції — лише теки з винятками
 			d.Targets = append(d.Targets, t)
@@ -966,8 +968,7 @@ func (s *Server) listsAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	e := orglists.Entry{Path: strings.TrimSpace(r.FormValue("path")), LnkTarget: strings.TrimSpace(r.FormValue("lnk_target")),
-		SHA256: strings.TrimSpace(r.FormValue("sha256")), Comment: strings.TrimSpace(r.FormValue("comment")),
+	e := orglists.Entry{SHA256: strings.TrimSpace(r.FormValue("sha256")), Comment: strings.TrimSpace(r.FormValue("comment")),
 		Added: time.Now().Format("2006-01-02"), By: hive.Who()}
 	if f, h, err := r.FormFile("file"); err == nil {
 		// хеш файлу; сам файл ніде не зберігається
@@ -990,15 +991,7 @@ func (s *Server) listsAdd(w http.ResponseWriter, r *http.Request) {
 	s.back(w, r, "/lists", "виняток додано")
 }
 
-func entryText(e orglists.Entry) string {
-	var p []string
-	for _, x := range []string{e.Path, e.LnkTarget, e.SHA256} {
-		if x != "" {
-			p = append(p, x)
-		}
-	}
-	return strings.Join(p, " + ")
-}
+func entryText(e orglists.Entry) string { return e.SHA256 }
 
 func (s *Server) listsRemove(w http.ResponseWriter, r *http.Request) {
 	ws, err := s.wsOf(r)
@@ -1147,12 +1140,16 @@ func (s *Server) importList(w http.ResponseWriter, r *http.Request) {
 	defer os.Remove(tmp.Name())
 	io.Copy(tmp, io.LimitReader(f, lists.MaxSize+1))
 	tmp.Close()
-	n, err := s.app.ImportList(ws, tmp.Name(), who(r))
+	n, ignored, err := s.app.ImportList(ws, tmp.Name(), who(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/lists", fmt.Sprintf("імпортовано %d записів", n))
+	msg := fmt.Sprintf("імпортовано %d записів", n)
+	if len(ignored) > 0 {
+		msg += fmt.Sprintf("; %d старих записів path / lnk_target не перенесено (виняток — лише за sha256): %s", len(ignored), strings.Join(ignored, "; "))
+	}
+	s.back(w, r, "/lists", msg)
 }
 
 // ---------------------------------------------------------------- релізи

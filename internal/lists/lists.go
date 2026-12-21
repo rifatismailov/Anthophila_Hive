@@ -1,7 +1,9 @@
 // Package lists — винятки організації (whitelist.json). Чорного списку DocScan більше не має (v1.0.11).
 //
-// Перевірка — тим самим кодом, що на ПК (orglists.Parse, дослівна копія з DocScan). Підпис — як
-// docscan-updater -SignList (updater/listsign.go: signList): Parse → новий serial → байти файлу → ed25519 саме цих
+// Виняток — лише за sha256 (DocScan bfd03c3d, 2026-12-22): винятки за шляхом / ціллю ярлика пропускали без перевірки
+// будь-який файл у такій теці. Читання — тим самим кодом, що на ПК (orglists.Parse, дослівна копія з DocScan: старі
+// записи path / lnk_target не діють, List.Ignored); новий список — orglists.ParseNew (такі записи — помилка). Підпис — як
+// docscan-updater -SignList (updater/listsign.go: signList): ParseNew → новий serial → байти файлу → ed25519 саме цих
 // байтів (ПК перевіряють підпис над точними байтами). Байти — один запис на рядок, як encodeList у
 // docscan-updater -MergeFeed (diff версій — по записах; на ~15% менше, ніж MarshalIndent: більше хешів у межі).
 package lists
@@ -15,7 +17,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +34,8 @@ func FileName(kind string) string { return "whitelist.json" }
 // MaxSize — updater бере список не більший за 8 МіБ (updater/lists.go: fetchOpt(…, 8<<20)).
 const MaxSize = 8 << 20
 
-// Load — список з теки lists/ простору; файлу немає — порожній список.
+// Load — список з теки lists/ простору; файлу немає — порожній список. Старі записи path / lnk_target не діють:
+// вони в List.Ignored (Warnings показує), після наступного збереження чи публікації їх у файлі немає.
 func Load(dir, kind string) (*orglists.List, error) {
 	b, err := os.ReadFile(filepath.Join(dir, FileName(kind)))
 	if os.IsNotExist(err) {
@@ -45,7 +47,7 @@ func Load(dir, kind string) (*orglists.List, error) {
 	return orglists.Parse(b)
 }
 
-// Canonical — байти списку: Parse (нормалізація записів) → один запис на рядок (як encodeList у
+// Canonical — байти списку: ParseNew (нормалізація записів; path / lnk_target — помилка) → один запис на рядок (як encodeList у
 // docscan-updater -MergeFeed; diff двох версій показує саме змінені записи). ПК перевіряють підпис над точними
 // байтами файлу, тож розмітка байтів — справа того, хто підписує; межа — MaxSize.
 func Canonical(l *orglists.List, kind string) ([]byte, *orglists.List, error) {
@@ -58,7 +60,7 @@ func CanonicalMax(l *orglists.List, kind string, max int64) ([]byte, *orglists.L
 	if err != nil {
 		return nil, nil, err
 	}
-	n, err := orglists.Parse(raw)
+	n, err := orglists.ParseNew(raw)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -237,29 +239,22 @@ type Warning struct {
 	Text  string
 }
 
-var fileLike = regexp.MustCompile(`\.[A-Za-z0-9]{1,5}$`)
-
-// Warnings — те, що orglists.Parse пропускає, але що майже напевно помилка (PLAN.md F5) або послаблення захисту.
+// Warnings — те, що orglists.Parse пропускає, але що людині варто знати: старі записи path / lnk_target (не діють і
+// при збереженні зникнуть), запис без comment, повтор хешу.
 func Warnings(white *orglists.List) []Warning {
 	var w []Warning
 	if white == nil {
 		return nil
 	}
+	for _, t := range white.Ignored {
+		w = append(w, Warning{"white", -1, "не діє і зникне при наступному збереженні / публікації (виняток — лише за sha256): " + t})
+	}
 	seen := map[string]int{}
 	for i, e := range white.Entries {
-		if t := strings.TrimRight(strings.ReplaceAll(e.LnkTarget, "/", `\`), `\`); t != "" {
-			last := t[strings.LastIndex(t, `\`)+1:]
-			if fileLike.MatchString(last) {
-				w = append(w, Warning{"white", i, fmt.Sprintf("lnk_target %q схожий на файл: це тека-префікс (\\\\сервер\\шара\\тека\\), ціль ярлика %s з ним не збігається — запис не спрацює", e.LnkTarget, last)})
-			}
-		}
-		if e.Path != "" && e.SHA256 == "" && e.LnkTarget == "" {
-			w = append(w, Warning{"white", i, fmt.Sprintf("маска %q без sha256 / lnk_target пропускає БУДЬ-ЯКИЙ файл з такою назвою в такій теці без перевірки", e.Path)})
-		}
 		if strings.TrimSpace(e.Comment) == "" {
 			w = append(w, Warning{"white", i, "немає comment: навіщо цей запис?"})
 		}
-		k := strings.ToLower(e.Path + "|" + e.LnkTarget + "|" + e.SHA256)
+		k := strings.ToLower(e.SHA256)
 		if j, ok := seen[k]; ok {
 			w = append(w, Warning{"white", i, fmt.Sprintf("повтор запису %d", j)})
 		}

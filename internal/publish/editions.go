@@ -436,11 +436,14 @@ var readmeFuncs = template.FuncMap{"short": func(s string) string {
 	return s
 }}
 
+// DocScanReleases — звідки ПК беруть саму програму DocScan (mirror.url у прикладі updater.json).
+const DocScanReleases = "https://github.com/rifatismailov/yara-docscan/releases/latest/download"
+
 var updaterJSON = `{{define "updater"}}` + "```json" + `
 {
 {{- if .Rules}}
   "mode": "mirror",
-  "mirror": { "url": "<дзеркало програми DocScan, як і зараз>" },
+  "mirror": { "url": "` + DocScanReleases + `" },
   "rules": { "mirror": { "url": "{{.URL}}" } },
   "extra_public_keys": [ "{{.RulesKey}}" ]{{if .HasLists}},{{end}}
 {{- end}}
@@ -469,7 +472,7 @@ var rootReadme = template.Must(template.Must(template.New("root").Funcs(readmeFu
 {{with index .Editions 0}}{{template "updater" .}}{{end}}
 
 * Правила з дзеркала DocScanUpdater бере лише в режимі ` + "`\"mode\": \"mirror\"`" + `; у цьому режимі потрібна й адреса
-  дзеркала самої програми (` + "`mirror.url`" + `). Списки (` + "`lists.url`" + `) працюють у будь-якому режимі.
+  дзеркала самої програми (` + "`mirror.url`" + `: релізи DocScan на GitHub або дзеркало організації). Списки (` + "`lists.url`" + `) працюють у будь-якому режимі.
 * ПК довіряють лише підписаному: пакет правил — ключем ` + "`{{.In.RulesKey}}`" + ` (його додають у ` + "`extra_public_keys`" + `),
   списки — ключем ` + "`{{.In.ListsKey}}`" + ` (` + "`lists.public_keys`" + `). Підпис і sha256 кожного файлу перевіряються до встановлення;
   старішої версії за встановлену ПК не ставлять.

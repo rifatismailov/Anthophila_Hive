@@ -268,11 +268,14 @@ func run(cmd, sub string, args []string) error {
 		if err != nil {
 			return err
 		}
-		n, err := a.ImportList(w, *file, who)
+		n, ignored, err := a.ImportList(w, *file, who)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("exceptions: %d entries\n", n)
+		for _, x := range ignored {
+			fmt.Printf("  not imported (exceptions are by sha256 only): %s\n", x)
+		}
 		_, warns, _ := a.Lists(w)
 		for _, x := range warns {
 			fmt.Printf("  warning %s[%d]: %s\n", x.Kind, x.Index, x.Text)

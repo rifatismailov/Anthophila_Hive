@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"docscan/services/pkg/dsenc"
 	"docscan/services/pkg/manifest"
 )
 
@@ -42,6 +43,12 @@ const (
 	installWait  = 25 * time.Minute
 )
 
+// setKeys — ключі підпису з конфігу: програма — OfficialKeys + extra_public_keys; правила — ще й manifest.RulesKeys.
+func (u *Updater) setKeys(c *Config) {
+	u.keys = append(append([]string{}, manifest.OfficialKeys...), c.ExtraPublicKeys...)
+	u.rulesKeys = append(append([]string{}, u.keys...), manifest.RulesKeys...)
+}
+
 // Launcher запускає install.ps1 з теки пакета (від'єднано: інсталятор зупинить і цю службу).
 type Launcher func(pkgDir, resultFile, logFile string) error
 
@@ -49,7 +56,8 @@ type Updater struct {
 	cfg        *Config
 	dataDir    string
 	installDir string
-	keys       []string
+	keys       []string // програма: OfficialKeys + extra_public_keys
+	rulesKeys  []string // правила: keys + manifest.RulesKeys (Anthophila_Hive)
 	log        *logger
 	launch     Launcher
 	host       string
@@ -80,6 +88,13 @@ func (u *Updater) installed() string {
 		return ""
 	}
 	return manifest.VersionFromTitle(strings.SplitN(strings.TrimPrefix(string(b), "\ufeff"), "\n", 2)[0])
+}
+
+// devBuild — встановлена збірка без номера релізу (VERSION.txt є, але без vX.Y.Z: "DocScan 20261221-58fe5a47"):
+// збірка з тестового ПК, не з релізу. Її не «оновлюють» самі — будь-який реліз на GitHub був би для неї кроком назад.
+func (u *Updater) devBuild() bool {
+	b, err := os.ReadFile(filepath.Join(u.installDir, "VERSION.txt"))
+	return err == nil && u.installed() == "" && len(strings.TrimSpace(strings.TrimPrefix(string(b), "\ufeff"))) > 0
 }
 
 // base — тека з файлами релізу для запиту: github (найновіший або конкретна версія), дзеркало, адреса з маркера.
@@ -148,6 +163,10 @@ func (u *Updater) check(r *Request, marker bool, now time.Time) Outcome {
 	srcKind, base := u.base(r)
 	o := Outcome{From: from}
 	fail := func(f string, a ...any) Outcome { o.Status, o.Message = "error", fmt.Sprintf(f, a...); return o }
+	if !marker && u.devBuild() {
+		o.Status, o.Message = "current", "development build (no vX.Y.Z in VERSION.txt): program updates only by a marker or by hand; rules and lists update as usual"
+		return o
+	}
 
 	data, err := u.fetch(base, manifestName, maxManifest)
 	if err != nil {
@@ -200,7 +219,7 @@ func (u *Updater) check(r *Request, marker bool, now time.Time) Outcome {
 		return fail("package %s: size / sha256 differ from the signed manifest", m.Package.Name)
 	}
 	dir := u.pkgDir(m.Version)
-	if err := unpackVerified(pkg, m, dir); err != nil {
+	if err := unpackVerified(pkg, m, dir, false); err != nil {
 		return fail("package: %v", err)
 	}
 	os.WriteFile(filepath.Join(dir, manifestName), data, 0o644)
@@ -221,7 +240,9 @@ func (u *Updater) check(r *Request, marker bool, now time.Time) Outcome {
 }
 
 // unpackVerified розпаковує пакет у dir: лише файли з маніфесту, кожен — з його sha256; інакше теки немає.
-func unpackVerified(pkg []byte, m *manifest.Manifest, dir string) error {
+// unpackVerified розпаковує пакет у dir, звіряючи кожен файл з маніфестом. seal: пакет правил — кожен файл правил
+// (dsenc.IsRuleFile) пишеться на диск ОДРАЗУ зашифрованим: відкритих правил на диску не буває ні на мить.
+func unpackVerified(pkg []byte, m *manifest.Manifest, dir string, seal bool) error {
 	zr, err := zip.NewReader(bytes.NewReader(pkg), int64(len(pkg)))
 	if err != nil {
 		return err
@@ -256,15 +277,27 @@ func unpackVerified(pkg []byte, m *manifest.Manifest, dir string) error {
 		if err != nil {
 			return err
 		}
-		f, err := os.Create(dst)
-		if err != nil {
-			rc.Close()
-			return err
-		}
 		h := sha256.New()
-		n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(rc, maxUnpacked-total+1))
-		rc.Close()
-		f.Close()
+		var n int64
+		if seal && dsenc.IsRuleFile(e.Name) {
+			var b []byte
+			b, err = io.ReadAll(io.LimitReader(rc, maxUnpacked-total+1))
+			rc.Close()
+			n = int64(len(b))
+			h.Write(b)
+			if err == nil {
+				err = os.WriteFile(dst, dsenc.Seal(b), 0o644)
+			}
+		} else {
+			f, ferr := os.Create(dst)
+			if ferr != nil {
+				rc.Close()
+				return ferr
+			}
+			n, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(rc, maxUnpacked-total+1))
+			rc.Close()
+			f.Close()
+		}
 		if err != nil {
 			return err
 		}
