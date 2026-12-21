@@ -22,7 +22,7 @@ docker build --build-arg YARA_DOCSCAN_REF=v1.0.10 -t anthophila-hive .  # інш
 іншого Hive (за бажанням), забирає вендорні правила, збирає перший реліз, запускає Hive і підключає агент Wazuh:
 
 ```sh
-sudo deploy/install.sh --company fortuna --ip 10.10.67.10 [--import hive-org.tar.gz] [--reset]
+sudo deploy/install.sh --company <org> --ip <hive-ip> [--import hive-org.tar.gz] [--reset]
 ```
 
 Паролі, ключі й налаштування для ПК — у `/root/hive-install/<компанія>.txt` (лише root); центр сертифікації —

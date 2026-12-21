@@ -33,7 +33,7 @@
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File DocScan-Install.ps1 -Rules $r `
-  -Hive https://10.10.67.10 -HiveToken <токен> -HiveEdition nocrit-black `
+  -Hive https://<hive-ip> -HiveToken <токен> -HiveEdition nocrit-black `
   -RulesKey ed25519:<ключ правил> -ListsKey ed25519:<ключ списків> -CaCert hive-ca.crt
 ```
 

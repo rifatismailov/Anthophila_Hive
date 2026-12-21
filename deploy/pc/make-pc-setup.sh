@@ -2,7 +2,7 @@
 # Готовий скрипт для ПК з DocScan: шаблон hive-pc-setup.ps1 з адресою Hive, токеном читання дзеркала, ключами
 # правил і списків і сертифікатом центру всередині. install.sh викликає його сам; на вже встановленому сервері:
 #
-#   sudo deploy/pc/make-pc-setup.sh --company fortuna
+#   sudo deploy/pc/make-pc-setup.sh --company <org>
 #
 # значення беруться з /root/hive-install/<компанія>.txt і /root/hive-install/ca/hive-ca.crt (або задаються явно:
 # --url --token --rules-key --lists-key --ca --out). Результат — /root/hive-install/<компанія>-pc-setup.ps1 (0600):

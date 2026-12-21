@@ -65,17 +65,17 @@ curl -k -u pc:TOKEN https://127.0.0.1/mirror/pcs/lists/                         
 
 ```sh
 cd /opt/Anthophila_Hive && git pull
-sudo deploy/pc/make-pc-setup.sh --company fortuna
+sudo deploy/pc/make-pc-setup.sh --company <org>
 ```
 
-Він створить `/root/hive-install/fortuna-pc-setup.ps1`, у якому вже є сертифікат центру, адреса Hive, токен і
+Він створить `/root/hive-install/<org>-pc-setup.ps1`, у якому вже є сертифікат центру, адреса Hive, токен і
 обидва ключі. Нові установки (`install.sh`) створюють його самі.
 
 На ПК (DocScan уже встановлено), PowerShell від адміністратора:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File fortuna-pc-setup.ps1                        # редакція nocrit-black
-powershell -ExecutionPolicy Bypass -File fortuna-pc-setup.ps1 -Edition full          # з критичними правилами
+powershell -ExecutionPolicy Bypass -File <org>-pc-setup.ps1                        # редакція nocrit-black
+powershell -ExecutionPolicy Bypass -File <org>-pc-setup.ps1 -Edition full          # з критичними правилами
 ```
 
 Скрипт:
@@ -140,8 +140,8 @@ DocScan → **Оновлення** (`http://127.0.0.1:8741/updates`). Те са�
   "mode": "mirror",
   "check_every_hours": 6,
   "mirror": { "url": "https://github.com/rifatismailov/yara-docscan/releases/latest/download" },
-  "rules":  { "mirror": { "url": "https://pc:TOKEN@10.10.67.10/mirror/pcs/nocrit-black" } },
-  "lists":  { "url": "https://10.10.67.10/mirror/pcs/lists", "token": "TOKEN",
+  "rules":  { "mirror": { "url": "https://pc:TOKEN@<hive-ip>/mirror/pcs/nocrit-black" } },
+  "lists":  { "url": "https://<hive-ip>/mirror/pcs/lists", "token": "TOKEN",
               "public_keys": ["ed25519:<ключ списків>"], "check_every_hours": 24 },
   "extra_public_keys": ["ed25519:<ключ організації>"]
 }
@@ -153,7 +153,7 @@ DocScan → **Оновлення** (`http://127.0.0.1:8741/updates`). Те са�
 ## 5. Перевірка на ПК
 
 ```powershell
-curl.exe --ssl-no-revoke -u pc:TOKEN https://10.10.67.10/mirror/pcs/nocrit-black/rules-manifest.json
+curl.exe --ssl-no-revoke -u pc:TOKEN https://<hive-ip>/mirror/pcs/nocrit-black/rules-manifest.json
 Restart-Service DocScanUpdater
 ```
 

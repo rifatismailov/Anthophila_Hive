@@ -4,7 +4,7 @@
 # токен дзеркала для ПК; створює простір організації, (за бажанням) переносить простір з архіву іншого Hive,
 # забирає вендорні правила, збирає перший реліз, запускає Hive і підключає агент Wazuh, якщо він є.
 #
-#   sudo deploy/install.sh --company fortuna --ip 10.10.67.10 [--import hive-org.tar.gz] [--reset]
+#   sudo deploy/install.sh --company <org> --ip <hive-ip> [--import hive-org.tar.gz] [--reset]
 #
 # Усі паролі й ключі — у /root/hive-install/<компанія>.txt (лише root). Нічого вводити не треба.
 set -euo pipefail
@@ -15,13 +15,13 @@ usage() {
   sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 Параметри:
-  --company NAME     назва організації латиницею (простір Hive), напр. fortuna            [обов'язково]
+  --company NAME     назва організації латиницею (простір Hive), напр. acme               [обов'язково]
   --ip IP            адреса сервера, на якій ПК і адміни відкривають Hive                  [обов'язково]
   --port N           порт HTTPS на сервері (443)
   --dns NAME[,NAME]  імена сервера в DNS для сертифіката (крім hostname)
   --floor vX.Y.Z     версія правил, що вже стоїть на ПК (v1.0.9): перший реліз буде більшим
   --import FILE      архів простору з іншого Hive (Налаштування -> Експорт простору / hive ws export);
-                     зашифрований *.enc (transfer/workspace.tar.gz.enc) — з --import-key
+                     зашифрований *.enc (hive-org.tar.gz.enc) — з --import-key
   --import-key KEY   пароль зашифрованого архіву
   --no-build         не збирати перший реліз
   --four-eyes        «чотири ока»: публікує не той, хто зібрав
@@ -52,7 +52,7 @@ warn() { printf '    \033[31m!\033[0m %s\n' "$*"; }
 die()  { printf '\n\033[1;31mПОМИЛКА: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ -n "$COMPANY" ] && [ -n "$IP" ] || usage 1
-[[ "$COMPANY" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || die "--company: маленькі латинські літери, цифри, . _ - (напр. fortuna)"
+[[ "$COMPANY" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || die "--company: маленькі латинські літери, цифри, . _ - (напр. acme)"
 [[ "$FLOOR" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--floor: вигляд v1.0.9"
 [ -z "$IMPORT" ] || [ -f "$IMPORT" ] || die "--import: немає файлу $IMPORT"
 
