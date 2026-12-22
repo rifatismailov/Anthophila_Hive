@@ -26,6 +26,7 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/lists"
 	"github.com/rifatismailov/Anthophila_Hive/internal/publish"
+	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"github.com/rifatismailov/Anthophila_Hive/internal/source"
 	"github.com/rifatismailov/Anthophila_Hive/internal/store"
@@ -561,7 +562,12 @@ func (a *App) SignList(w *workspace.WS, published int64) (*lists.Signed, error) 
 	if err != nil {
 		return nil, err
 	}
-	return lists.Sign(white, "white", seed, w.Cfg.ListsKey.Public, published, time.Now())
+	sg, err := lists.Sign(white, "white", seed, w.Cfg.ListsKey.Public, published, time.Now())
+	if err == nil {
+		seclog.Log(seclog.Event{Event: "lists.signed", Severity: seclog.Medium, Outcome: "success", Workspace: w.Cfg.Name, Target: "whitelist.json",
+			Detail: fmt.Sprintf("lists key %s, %d entries", w.Cfg.ListsKey.Public, len(white.Entries))})
+	}
+	return sg, err
 }
 
 // PublishLists — підписати й опублікувати винятки (окремо від правил): ціль списків — whitelist.json; ціль
@@ -844,6 +850,8 @@ func (a *App) Build(w *workspace.WS, bump string, checkTargets bool, who string)
 		return nil, err
 	}
 	a.DB.Audit(w.Cfg.Name, who, "build", fmt.Sprintf("%s %s (%d files)", version, res, r.Files))
+	seclog.Log(seclog.Event{Event: "release.signed", Severity: seclog.Medium, Outcome: "success", User: who, Workspace: w.Cfg.Name, Target: version,
+		Detail: fmt.Sprintf("rules key %s (%s), package %s, %d edition(s), result %s", r.KeyID, w.Cfg.RulesKey.Public, short(r.PkgSHA), len(eds), res)})
 	return &BuildResult{Result: r, Floor: floor}, nil
 }
 
@@ -1225,26 +1233,26 @@ func (a *App) AllowSecret(name string, pass []byte, who string) error {
 		if e.Name != name || e.Kind == "token" {
 			continue
 		}
-		// ключ підпису: лише ключ списків (щоденні стрічки підписують список); ключ правил — ніколи без людини
+		// ключ підпису правил або списків простору: щоденний цикл підписує сам (пароль сховища людина вводить один
+		// раз — тут); кожен підпис — подія seclog, доступ відкликається DenySecret
 		ok := false
 		for _, ws := range a.Workspaces() {
 			w, err := a.WS(ws)
 			if err != nil {
 				continue
 			}
-			if w.Cfg.RulesKey.Secret == ref {
-				return fmt.Errorf("hive:%s signs rules - it is never allowed for the schedule (a release is signed with the passphrase)", name)
-			}
-			ok = ok || w.Cfg.ListsKey.Secret == ref
+			ok = ok || w.Cfg.RulesKey.Secret == ref || w.Cfg.ListsKey.Secret == ref
 		}
 		if !ok {
-			return fmt.Errorf("hive:%s is a %s, not a token or the lists signing key - not allowed for the schedule", name, e.Kind)
+			return fmt.Errorf("hive:%s is a %s, not a token or a signing key of a workspace - not allowed for the schedule", name, e.Kind)
 		}
 	}
 	if err := a.Keys.Allow(name, pass); err != nil {
 		return err
 	}
 	a.DB.Audit("*", who, "secret", "hive:"+name+" allowed for the schedule")
+	seclog.Log(seclog.Event{Event: "keystore.auto_allowed", Severity: seclog.High, Outcome: "success", User: who, Target: "hive:" + name,
+		Detail: "the server keeps a copy sealed with the server key; the schedule uses it without the passphrase"})
 	return nil
 }
 
@@ -1254,5 +1262,6 @@ func (a *App) DenySecret(name, who string) error {
 		return err
 	}
 	a.DB.Audit("*", who, "secret", "hive:"+name+" no longer allowed for the schedule")
+	seclog.Log(seclog.Event{Event: "keystore.auto_revoked", Severity: seclog.Medium, Outcome: "success", User: who, Target: "hive:" + name})
 	return nil
 }

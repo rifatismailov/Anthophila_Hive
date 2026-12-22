@@ -63,6 +63,41 @@ type Target struct {
 	DownloadURL string `yaml:"download_url,omitempty"` // база адрес файлів релізу (за замовчуванням — сервісу)
 	// editions-branch / editions-folder — які редакції публікувати (порожньо — усі редакції простору)
 	Editions []string `yaml:"editions,omitempty"`
+	// AutoAck — хто й коли вирішив, що щоденний цикл публікує в цю ПУБЛІЧНУ ціль дані організації (критичні
+	// правила, винятки) без людини; порожньо — цикл зупиняється і чекає рішення людини
+	AutoAck string `yaml:"auto_ack,omitempty"`
+}
+
+// AutoConfig — щоденний цикл (оновити джерела -> згенерувати -> зібрати -> запобіжники -> опублікувати).
+type AutoConfig struct {
+	Enabled  bool   `yaml:"enabled"`
+	Schedule string `yaml:"schedule,omitempty"` // HH:MM за часом сервера; "" — 03:00
+	// CleanSet — тека чистого набору на сервері (документи + exe / dll з чистої Windows); CleanRepo — git-репозиторій
+	// набору (оновлюється на початку кожного циклу в CleanSet); CleanToken — посилання на токен читання
+	CleanSet   string `yaml:"clean_set,omitempty"`
+	CleanRepo  string `yaml:"clean_set_repo,omitempty"`
+	CleanToken string `yaml:"clean_set_token,omitempty"`
+	// MaxRuleChange — стоп, якщо за цикл додалося або зникло більше правил (0 — 200)
+	MaxRuleChange int `yaml:"max_rule_change,omitempty"`
+}
+
+// DefaultMaxRuleChange — межа зміни набору за один цикл.
+const DefaultMaxRuleChange = 200
+
+// Limit — межа зміни набору.
+func (a AutoConfig) Limit() int {
+	if a.MaxRuleChange > 0 {
+		return a.MaxRuleChange
+	}
+	return DefaultMaxRuleChange
+}
+
+// At — час циклу (HH:MM).
+func (a AutoConfig) At() string {
+	if a.Schedule == "" {
+		return "03:00"
+	}
+	return a.Schedule
 }
 
 // Config — hive.yaml.
@@ -78,6 +113,8 @@ type Config struct {
 	FourEyes bool `yaml:"four_eyes,omitempty"`
 	// CriticalSource — критичні правила з приватного git-репозиторію (docscan-critical) за токеном; nil — ручний імпорт.
 	CriticalSource *CriticalSource `yaml:"critical_source,omitempty"`
+	// Auto — щоденний цикл і його запобіжники
+	Auto AutoConfig `yaml:"auto,omitempty"`
 }
 
 // Source — sources/<id>.yaml. MVP-a: лише kind=git, role=rules-tree (готове дерево правил як yara-docscan-rules).

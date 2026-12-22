@@ -54,7 +54,9 @@ type Server struct {
 	lim  *limiter
 	// forgeDay — день останньої перевірки YARA-Forge за розкладом
 	forgeDay string
-	mfails   mirrorFails // невдалі токени дзеркала за адресою
+	// cycles — простори, чий щоденний цикл іде зараз (у фоні)
+	cycles sync.Map
+	mfails mirrorFails // невдалі токени дзеркала за адресою
 	// журнал безпеки: стан дзеркал; коли востаннє писали подію дзеркала з адреси
 	mhealth mirrorHealth
 	mlogMu  sync.Mutex

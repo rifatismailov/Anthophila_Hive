@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 )
 
 func (s *Server) scheduleRoutes() map[string]func(http.ResponseWriter, *http.Request) {
@@ -104,6 +106,7 @@ func (s *Server) scheduleTick(now time.Time) bool {
 	if now.Sub(s.mhealth.checked) >= 5*time.Minute {
 		s.checkMirrors(now) // дзеркала — раз на 5 хвилин; проблема -> подія mirror.unhealthy і /healthz 503
 	}
+	s.cycleTick(now)
 	today := now.Format("2006-01-02")
 	if s.forgeDay == today || now.Hour() < forgeHour {
 		return false
@@ -111,4 +114,34 @@ func (s *Server) scheduleTick(now time.Time) bool {
 	s.forgeDay = today
 	s.app.ForgeCheck("schedule")
 	return true
+}
+
+// cycleTick — щоденний цикл кожного простору з auto.enabled: раз на добу, у auto.schedule (час сервера) або
+// пізніше того ж дня (сервер був вимкнений). Цикл іде у фоні — розклад не чекає.
+func (s *Server) cycleTick(now time.Time) {
+	local := now.Local()
+	for _, name := range s.app.Workspaces() {
+		ws, err := s.app.WS(name)
+		if err != nil || !ws.Cfg.Auto.Enabled {
+			continue
+		}
+		at, err := time.ParseInLocation("15:04", ws.Cfg.Auto.At(), time.Local)
+		if err != nil {
+			continue
+		}
+		due := time.Date(local.Year(), local.Month(), local.Day(), at.Hour(), at.Minute(), 0, 0, time.Local)
+		if local.Before(due) {
+			continue
+		}
+		if c := s.app.LastCycle(name); c != nil && !c.Started.Local().Before(due) {
+			continue
+		}
+		if _, busy := s.cycles.LoadOrStore(name, true); busy {
+			continue
+		}
+		go func(ws *workspace.WS) {
+			defer s.cycles.Delete(ws.Cfg.Name)
+			s.app.RunCycle(ws, "schedule")
+		}(ws)
+	}
 }
