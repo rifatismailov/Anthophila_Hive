@@ -97,7 +97,7 @@ func (a *App) vendorTree(wsTree, srcTree string) (string, *vendor.Report, error)
 		h.Write(b)
 		h.Write([]byte{0})
 	}
-	h.Write([]byte(Version))
+	h.Write([]byte(Version + "/" + vendor.GeneratorRev))
 	key := hex.EncodeToString(h.Sum(nil))[:24]
 	out := filepath.Join(a.Data, "cache", "vendor-out", key)
 	rep := &vendor.Report{}
