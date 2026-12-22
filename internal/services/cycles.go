@@ -79,10 +79,7 @@ func (s cyclesSvc) Accept(ws string, req dto.CycleAcceptRequest, who string) (*d
 	}
 	defer s.cycles.Delete(w.Cfg.Name)
 	c, err := s.a.Accept(w, req.Version, who)
-	if err != nil {
-		return nil, err
-	}
-	return dto.ToCycleView(c), nil
+	return dto.ToCycleView(c), err
 }
 
 func (s cyclesSvc) Start(ws, who string) bool {

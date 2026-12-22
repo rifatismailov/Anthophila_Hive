@@ -83,7 +83,12 @@ flowchart LR
 | `internal/secrets` | провайдери: `keepassxc-cli`, змінні середовища, системне сховище (macOS Keychain / Secret Service / Windows Credential Manager) |
 | `internal/store` | SQLite (`modernc.org/sqlite`, чистий Go — без cgo, легко зібрати під Linux/Windows) + git-репозиторії робочих просторів + сховище файлів (за sha256) |
 | `internal/jobs` | фонові задачі (завантаження джерел, прогони, збирання) у SQLite; прогрес у веб через htmx/SSE |
-| `internal/web` | `html/template` + htmx, статичні файли через `go:embed` |
+| `internal/web` | складання шарів (MVC), маршрути з ролями, middleware безпеки (сесія, CSRF, дії по одній) |
+| `internal/web/controllers` | контролери: форма → Request DTO → перевірка → сервіс → View DTO → подання; без бізнес-логіки і без `store` / `workspace` / `hive` |
+| `internal/web/views` | `html/template` (шаблони бачать лише View DTO), рамка сторінки, статичні файли через `go:embed` |
+| `internal/dto` | Request DTO (розбір і перевірка форм) і View DTO (дані сторінок), маппери з моделей |
+| `internal/services` | бізнес-логіка за інтерфейсами (стан і цикл, релізи, джерела, правила, винятки, налаштування, облікові записи, сховище ключів, дзеркало) над `hive.App`; ті самі сервіси викликає CLI (`cmd/hive/cmd_*.go`) |
+| `internal/scheduler` | розклад: щоденний цикл просторів, стан дзеркал, YARA-Forge — лише через інтерфейси сервісів |
 
 **Чому `html/template` + htmx:** один бінарник без Node-збірки, працює без інтернету (організації з закритими
 мережами), мала поверхня атаки. Редактор YARA — CodeMirror 5 (один файл, без збирача, простий режим підсвітки

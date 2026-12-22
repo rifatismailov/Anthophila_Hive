@@ -48,7 +48,7 @@ type Cycles interface {
 	Running(ws string) bool
 	// Run — цикл зараз, у цьому виклику (ErrBusy — уже йде).
 	Run(ws, who string) (*dto.CycleView, error)
-	// Accept — опублікувати реліз, на якому цикл зупинився (ErrBusy — цикл іде).
+	// Accept — опублікувати реліз, на якому цикл зупинився (ErrBusy — цикл іде); цикл — і разом з помилкою публікації.
 	Accept(ws string, req dto.CycleAcceptRequest, who string) (*dto.CycleView, error)
 	// Start — цикл у фоні (розклад); false — уже йде.
 	Start(ws, who string) bool
