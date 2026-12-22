@@ -460,3 +460,8 @@ type SecretRequest struct{ Name, Passphrase string }
 func SecretFrom(f Form) SecretRequest {
 	return SecretRequest{Name: raw(f, "name"), Passphrase: raw(f, "keystore_password")}
 }
+
+// Accepted — публікацію підтверджено: версію надруковано, а для публічної цілі з даними організації — ще й згоду дано.
+func (r PublishRequest) Accepted(d *ReleasePageView) bool {
+	return r.Confirmed() && !(d != nil && d.Plan != nil && d.Plan.NeedsAck && !r.AckPublic)
+}
