@@ -18,3 +18,4 @@ deploy/secrets/
 deploy/tls/
 *.key
 deploy/.env
+/cmd/hive/hive
