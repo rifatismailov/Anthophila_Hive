@@ -1,5 +1,5 @@
 // Package hive — дії Anthophila_Hive (той самий код для CLI і веб-інтерфейсу): простори, ключі, джерела, імпорт,
-// власні правила й тести, рішення, списки, збирання, публікація, відтворення релізу.
+// критичні правила й тести, рішення, списки, збирання, публікація, відтворення релізу.
 package hive
 
 import (
@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/user"
@@ -362,7 +361,7 @@ func (a *App) rulesTree(w *workspace.WS) (*workspace.Source, error) {
 	return nil, fmt.Errorf("the workspace has no rules tree source yet (hive source add)")
 }
 
-// Reindex — індекс бібліотеки: правила джерела на закріпленому коміті + власні.
+// Reindex — індекс бібліотеки: правила джерела на закріпленому коміті + критичні.
 func (a *App) Reindex(w *workspace.WS) error {
 	srcs, err := w.Sources()
 	if err != nil {
@@ -392,35 +391,28 @@ func (a *App) Reindex(w *workspace.WS) error {
 			return err
 		}
 	}
-	return a.ReindexOwn(w)
+	return a.ReindexCritical(w)
 }
 
-// ReindexOwn — індекс лише власних правил (швидко: після збереження власного файлу).
-func (a *App) ReindexOwn(w *workspace.WS) error {
-	for _, x := range []struct{ origin, dir, prefix string }{{"org", filepath.Join(w.Dir, "rules", "org"), "org/"}, {"critical", filepath.Join(w.Dir, "critical"), "critical/"}} {
-		rules, err := source.Index(x.dir, x.origin, x.prefix)
-		if err != nil {
-			return err
-		}
-		if err := a.DB.ReplaceRules(w.Cfg.Name, x.origin, rules); err != nil {
-			return err
-		}
+// ReindexCritical — індекс правил критичної інформації (critical/). Індекс "org" (власні правила виявлення старих
+// просторів) спорожнюється: Hive їх більше не збирає.
+func (a *App) ReindexCritical(w *workspace.WS) error {
+	rules, err := source.Index(filepath.Join(w.Dir, "critical"), "critical", "critical/")
+	if err != nil {
+		return err
 	}
-	return nil
+	if err := a.DB.ReplaceRules(w.Cfg.Name, "critical", rules); err != nil {
+		return err
+	}
+	return a.DB.ReplaceRules(w.Cfg.Name, "org", nil)
 }
 
-// RuleText — текст правила з бібліотеки (джерело на закріпленому коміті або власний файл).
+// RuleText — текст правила з бібліотеки (джерело на закріпленому коміті або critical/).
 func (a *App) RuleText(w *workspace.WS, origin, file, name string) (string, error) {
 	var src []byte
 	switch origin {
-	case "org":
-		b, err := os.ReadFile(w.OwnPath("org", strings.TrimPrefix(file, "org/")))
-		if err != nil {
-			return "", err
-		}
-		src = b
 	case "critical":
-		b, err := os.ReadFile(w.OwnPath("critical", strings.TrimPrefix(file, "critical/")))
+		b, err := os.ReadFile(w.CriticalPath(strings.TrimPrefix(file, "critical/")))
 		if err != nil {
 			return "", err
 		}
@@ -478,7 +470,7 @@ func (a *App) ImportCritical(w *workspace.WS, repo, who string) (nRules, nTests 
 		if err != nil {
 			return 0, 0, err
 		}
-		if err := os.WriteFile(w.OwnPath("critical", n), b, 0o644); err != nil {
+		if err := os.WriteFile(w.CriticalPath(n), b, 0o644); err != nil {
 			return 0, 0, err
 		}
 		nRules++
@@ -511,7 +503,7 @@ func (a *App) ImportCritical(w *workspace.WS, repo, who string) (nRules, nTests 
 		return 0, 0, err
 	}
 	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("critical: %d files, %d tests", nRules, nTests))
-	return nRules, nTests, a.ReindexOwn(w)
+	return nRules, nTests, a.ReindexCritical(w)
 }
 
 // ImportList — винятки з файлу (whitelist.json; перевірка orglists.Parse; serial не переноситься: його ставить підпис).
@@ -537,175 +529,8 @@ func (a *App) ImportList(w *workspace.WS, path, who string) (n int, ignored []st
 	return len(l.Entries), l.Ignored, a.commit(w, "import "+msg, who)
 }
 
-// ---------------------------------------------------------------- власні правила
-
-var ownNameRe = contract.CriticalNameRe
-
-// OwnRuleCheck — лінтер (критичні) + компіляція DocScan; конфлікт назв з бібліотекою.
-func (a *App) OwnRuleCheck(w *workspace.WS, kind, name, text string) ([]checks.Finding, error) {
-	if !ownNameRe.MatchString(name) {
-		return nil, fmt.Errorf("file name %q: NAME.yar of A-Z a-z 0-9 _ - .", name)
-	}
-	if kind == "policy" && name != PolicyFile {
-		return nil, fmt.Errorf("the DocScan policy is one file: %s", PolicyFile)
-	}
-	var fs []checks.Finding
-	if kind == "critical" {
-		fs = append(fs, checks.LintCritical(text)...)
-	}
-	// назви
-	for _, r := range yaraparse.Parse(text).Rules {
-		others, _ := a.DB.RulesNamed(w.Cfg.Name, r.Name)
-		for _, o := range others {
-			sameFile := (o.Origin == kind && strings.TrimPrefix(strings.TrimPrefix(o.File, "org/"), "critical/") == name) ||
-				(kind == "policy" && o.File == PolicyFile)
-			if sameFile {
-				continue
-			}
-			clash := (kind == "critical" && o.Kind == "critical") || (kind != "critical" && o.Kind != "critical")
-			if clash {
-				fs = append(fs, checks.Finding{Line: r.Line, Level: "error", Text: fmt.Sprintf("назва %s уже є в %s (%s) — назви мають бути унікальні", r.Name, o.File, o.Origin)})
-			}
-		}
-	}
-	if !a.Tools.Configured() {
-		fs = append(fs, checks.Finding{Level: "warn", Text: "DocScan yara / yarac не задано — компіляцію не перевірено"})
-		return fs, nil
-	}
-	other := map[string]string{}
-	if kind == "critical" {
-		for _, n := range w.OwnFiles("critical") {
-			if b, err := os.ReadFile(w.OwnPath("critical", n)); err == nil {
-				other[n] = string(b)
-			}
-		}
-	}
-	cf, err := checks.CompileOwn(a.Tools, kind, name, text, other)
-	if err != nil {
-		return nil, err
-	}
-	return append(cf, fs...), nil
-}
-
-// SaveOwnRule — зберегти власний файл правил, якщо в ньому немає помилок (простір завжди компілюється).
-func (a *App) SaveOwnRule(w *workspace.WS, kind, name, text, who string) ([]checks.Finding, bool, error) {
-	if kind != "org" && kind != "critical" && kind != "policy" {
-		return nil, false, fmt.Errorf("kind %q: org, critical or policy", kind)
-	}
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	fs, err := a.OwnRuleCheck(w, kind, name, text)
-	if err != nil {
-		return nil, false, err
-	}
-	if checks.HasErrors(fs) {
-		return fs, false, nil
-	}
-	if err := os.WriteFile(w.OwnPath(kind, name), []byte(text), 0o644); err != nil {
-		return nil, false, err
-	}
-	if err := a.commit(w, fmt.Sprintf("%s rules %s", kind, name), who); err != nil {
-		return nil, false, err
-	}
-	a.DB.Audit(w.Cfg.Name, who, "rule", fmt.Sprintf("save %s/%s", kind, name))
-	if kind == "policy" {
-		return fs, true, a.Reindex(w)
-	}
-	return fs, true, a.ReindexOwn(w)
-}
-
 // PolicyFile — policy модуля docscan у просторі (base/).
 const PolicyFile = "docscan-policy.yar"
-
-// DeleteOwnRule — прибрати власний файл правил.
-func (a *App) DeleteOwnRule(w *workspace.WS, kind, name, who string) error {
-	if kind == "policy" {
-		return fmt.Errorf("the DocScan policy cannot be deleted - without it DocScan gives no verdicts")
-	}
-	if err := os.Remove(w.OwnPath(kind, name)); err != nil {
-		return err
-	}
-	a.DB.Audit(w.Cfg.Name, who, "rule", fmt.Sprintf("delete %s/%s", kind, name))
-	if err := a.commit(w, fmt.Sprintf("delete %s rules %s", kind, name), who); err != nil {
-		return err
-	}
-	return a.ReindexOwn(w)
-}
-
-// AddTest — тестовий файл до правила (scope rule) або до набору критичних (scope critical). Файл — у сховище.
-func (a *App) AddTest(w *workspace.WS, tc workspace.TestCase, r io.Reader, who string) error {
-	if tc.Expect != "match" && tc.Expect != "no-match" {
-		return fmt.Errorf("expect %q: match or no-match", tc.Expect)
-	}
-	if tc.Scope == "rule" && tc.Rule == "" {
-		return fmt.Errorf("a rule test needs the rule name")
-	}
-	sha, _, err := a.Blobs.Put(r)
-	if err != nil {
-		return err
-	}
-	tc.Blob, tc.By, tc.Added = sha, who, time.Now().UTC().Format("2006-01-02")
-	tc.Name = filepath.Base(strings.ReplaceAll(tc.Name, `\`, "/"))
-	tests, _ := w.Tests()
-	if err := w.SaveTests(append(tests, tc)); err != nil {
-		return err
-	}
-	a.DB.Audit(w.Cfg.Name, who, "test", fmt.Sprintf("%s %s %s %s (%s)", tc.Scope, tc.Rule, tc.Expect, tc.Name, sha[:12]))
-	return a.commit(w, fmt.Sprintf("test %s %s: %s", tc.Rule, tc.Expect, tc.Name), who)
-}
-
-// RemoveTest — прибрати тест (файл у сховищі лишається: його можуть використовувати інші тести).
-func (a *App) RemoveTest(w *workspace.WS, scope, rule, blob, who string) error {
-	tests, _ := w.Tests()
-	var out []workspace.TestCase
-	for _, t := range tests {
-		if !(t.Scope == scope && t.Rule == rule && t.Blob == blob) {
-			out = append(out, t)
-		}
-	}
-	if err := w.SaveTests(out); err != nil {
-		return err
-	}
-	return a.commit(w, "remove test "+blob[:12], who)
-}
-
-// RunTests — тести правил одного власного файлу (scope rule, правила цього файлу).
-func (a *App) RunTests(w *workspace.WS, kind, name string) ([]checks.TestResult, error) {
-	if !a.Tools.Configured() {
-		return nil, fmt.Errorf("DocScan yara / yarac are not set")
-	}
-	b, err := os.ReadFile(w.OwnPath(kind, name))
-	if err != nil {
-		return nil, err
-	}
-	rules := map[string]bool{}
-	for _, r := range yaraparse.Parse(string(b)).Rules {
-		rules[r.Name] = true
-	}
-	tests, _ := w.Tests()
-	tmp, err := os.MkdirTemp("", "hive-tests-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(tmp)
-	var files []checks.TestFile
-	for i, t := range tests {
-		if t.Scope != "rule" || !rules[t.Rule] {
-			continue
-		}
-		d := filepath.Join(tmp, fmt.Sprint(i))
-		os.MkdirAll(d, 0o700)
-		p, err := a.Blobs.Materialize(t.Blob, d, t.Name)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, checks.TestFile{Path: p, Name: t.Name, Expect: t.Expect, Rule: t.Rule})
-	}
-	rulesPath := w.OwnPath(kind, name)
-	if kind == "critical" {
-		rulesPath = filepath.Join(w.Dir, "critical")
-	}
-	return checks.RunRuleTests(a.Tools, kind, rulesPath, files)
-}
 
 // ---------------------------------------------------------------- винятки
 

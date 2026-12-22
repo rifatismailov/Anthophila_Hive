@@ -39,7 +39,7 @@ func tree(t *testing.T) (src, ws string) {
 		".hidden":            "not shipped",
 	})
 	write(t, ws, map[string]string{
-		"rules/org/own.yar": "rule ORG_Mal_X { strings: $a = \"evil\" condition: $a }\n",
+		"rules/org/own.yar": "rule ORG_Mal_X { strings: $a = \"evil\" condition: $a }\n", // старий простір: не збирається
 		"critical/zsu.yar":  "rule crit_markings { strings: $a = \"службов\" condition: $a }\n",
 	})
 	return
@@ -64,26 +64,26 @@ func TestFiles(t *testing.T) {
 	if a := string(files["general/a.yar"]); strings.Contains(a, "rule C") || !strings.Contains(a, "rule B") {
 		t.Errorf("drop C:\n%s", a)
 	}
-	if fi := string(files["file-index.yar"]); !strings.HasSuffix(fi, "include \"org/own.yar\"\n") {
-		t.Errorf("file-index.yar:\n%s", fi)
+	if fi := string(files["file-index.yar"]); strings.Contains(fi, "org/") || files["org/own.yar"] != nil {
+		t.Errorf("own rules of an old workspace shipped; file-index.yar:\n%s", fi)
 	}
 	if _, ok := files["critical/zsu.yar"]; !ok {
 		t.Error("no critical/zsu.yar")
 	}
-	// редакції: без власних — org/ немає і file-index.yar не підключає; без критичних — critical/ немає
+	// редакція без критичних — critical/ немає
 	ed := in
-	ed.NoOwn, ed.NoCritical = true, true
+	ed.NoCritical = true
 	ef, _, err := Files(ed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for p := range ef {
-		if strings.HasPrefix(p, "org/") || strings.HasPrefix(p, "critical/") {
-			t.Errorf("%s in an edition without own / critical rules", p)
+		if strings.HasPrefix(p, "critical/") {
+			t.Errorf("%s in an edition without critical rules", p)
 		}
 	}
-	if strings.Contains(string(ef["file-index.yar"]), "org/") || ef["general/a.yar"] == nil {
-		t.Errorf("edition file-index.yar:\n%s", ef["file-index.yar"])
+	if ef["general/a.yar"] == nil {
+		t.Error("edition without the source rules")
 	}
 	// відкинути правило, на яке посилається інше, не можна
 	in.Decisions = []workspace.Decision{{Source: "s", File: "general/a.yar", Rule: "A", Status: "drop", Reason: "x"}}
@@ -94,12 +94,6 @@ func TestFiles(t *testing.T) {
 	in.Decisions = []workspace.Decision{{Source: "s", File: "general/a.yar", Rule: "Gone", Status: "drop", Reason: "x"}}
 	if _, _, err := Files(in); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale: %v", err)
-	}
-	// конфлікт назв з правилами джерела
-	in.Decisions = nil
-	write(t, ws, map[string]string{"rules/org/own.yar": "rule A { condition: true }\n"})
-	if _, _, err := Files(in); err == nil || !strings.Contains(err.Error(), "unique") {
-		t.Fatalf("name clash: %v", err)
 	}
 }
 

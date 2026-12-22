@@ -36,12 +36,12 @@ type EditionFiles struct {
 	ID, Title, Description, Contents string
 	RulesDir                         string          // тека зібраного пакета ("" — редакція без правил)
 	Lists                            []*lists.Signed // підписані списки редакції
-	Critical, Own, Files             int             // файлів critical/, org/ і всього в пакеті
+	Critical, Files                  int             // файлів critical/ і всього в пакеті
 	PkgSHA                           string
 }
 
 // sensitive — чи є в редакції дані організації.
-func (e EditionFiles) sensitive() bool { return e.Critical > 0 || e.Own > 0 || len(e.Lists) > 0 }
+func (e EditionFiles) sensitive() bool { return e.Critical > 0 || len(e.Lists) > 0 }
 
 // EditionsInput — реліз редакцій.
 type EditionsInput struct {
@@ -493,7 +493,7 @@ var editionReadme = template.Must(template.Must(template.New("edition").Funcs(re
 | | |
 |---|---|
 {{if .Rules}}| Версія правил | **{{$.In.Version}}** ({{$.Date}}) |
-| Файлів у пакеті | {{.Files}}{{if .Critical}} (критичних: {{.Critical}}){{end}}{{if .Own}} (власних: {{.Own}}){{end}} |
+| Файлів у пакеті | {{.Files}}{{if .Critical}} (критичних: {{.Critical}}){{end}} |
 | sha256 пакета | ` + "`{{.PkgSHA}}`" + ` |
 | Ключ підпису правил | ` + "`{{$.In.RulesKey}}`" + ` |
 {{end}}{{with .White}}| Винятки | serial {{.Serial}}, записів: {{.Entries}} |

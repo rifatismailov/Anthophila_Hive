@@ -54,9 +54,6 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ImportList(w, filepath.Join(d, "whitelist.json"), "tester") //nolint
-	if _, saved, err := a.SaveOwnRule(w, "org", "inc.yar", "rule ORG_Inc { strings: $a = \"inc-marker\" condition: $a }\n", "tester"); !saved || err != nil {
-		t.Fatal(err)
-	}
 	bare := filepath.Join(d, "Anthophila_Pollen.git")
 	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
@@ -88,11 +85,11 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 		}
 		switch e.ID {
 		case "full":
-			if e.Dir != rel.Dir || e.CritFiles != 1 || e.OwnFiles != 1 {
+			if e.Dir != rel.Dir || e.CritFiles != 1 {
 				t.Fatalf("full: %+v", e)
 			}
 		case "vendor":
-			if e.CritFiles != 0 || e.OwnFiles != 0 || e.Result != "PASS" || e.Variant != "rules-policy" {
+			if e.CritFiles != 0 || e.Result != "PASS" || e.Variant != "rules-policy" {
 				t.Fatalf("vendor: %+v", e)
 			}
 			// лише вендорні: без policy, точка входу підключає тільки file-index.yar
@@ -117,7 +114,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 			}
 		}
 	}
-	if len(dirs) != 3 { // rules+own+critical (основний), rules+own, rules-policy
+	if len(dirs) != 3 { // rules+critical (основний), rules, rules-policy
 		t.Fatalf("packages built: %d", len(dirs))
 	}
 	// публічна ціль, приватний простір: без підтвердження — ні (і через звичайний Publish теж)
@@ -125,7 +122,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 		t.Fatalf("public without ack: %v", err)
 	}
 	plan, err := a.PlanEditions(w, rel, "pollen")
-	if err != nil || !plan.NeedsAck || len(plan.Sensitive["full"]) != 4 || plan.Sensitive["vendor"] != nil {
+	if err != nil || !plan.NeedsAck || len(plan.Sensitive["full"]) != 2 || plan.Sensitive["vendor"] != nil {
 		t.Fatalf("plan %+v %v", plan, err)
 	}
 	if _, err := a.PublishEditions(w, br.Version, "pollen", "tester", true, nil); err != nil {
@@ -135,15 +132,14 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 		b, _ := exec.Command("git", "--git-dir", bare, "show", "main:"+p).Output()
 		return string(b)
 	}
-	for id, want := range map[string][2]bool{"full": {true, true}, "nocrit": {true, false}, "vendor": {false, false}} {
+	for id, want := range map[string]bool{"full": true, "nocrit": false, "vendor": false} {
 		var m manifest.Manifest
 		if err := json.Unmarshal([]byte(show(id+"/rules-manifest.json")), &m); err != nil || m.Version != br.Version {
 			t.Fatalf("%s manifest: %v %s", id, err, m.Version)
 		}
-		_, hasOwn := m.Files["org/inc.yar"]
 		_, hasCrit := m.Files["critical/zsu.yar"]
-		if hasOwn != want[0] || hasCrit != want[1] {
-			t.Fatalf("%s: own %v critical %v", id, hasOwn, hasCrit)
+		if hasCrit != want {
+			t.Fatalf("%s: critical %v", id, hasCrit)
 		}
 	}
 	if show("full-black/whitelist.json") != "" || show("full-black/blacklist.json") != "" || show("full/whitelist.json") == "" || show("lists/whitelist.json") == "" || show("lists/rules-manifest.json") != "" {
@@ -158,7 +154,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 	}
 	// редакцію, яку ціль публікує, з набору не прибрати, поки ціль її називає
 	a.SaveTarget(w, workspace.Target{ID: "pollen", Kind: "editions-branch", Repo: bare, Branch: "main", Public: true, Editions: []string{"vendor"}}, "tester")
-	if err := a.SaveEditions(w, []workspace.Edition{{ID: "full", Title: "Повна", Rules: true, Own: true, Critical: true}}, "tester"); err == nil {
+	if err := a.SaveEditions(w, []workspace.Edition{{ID: "full", Title: "Повна", Rules: true, Critical: true}}, "tester"); err == nil {
 		t.Fatal("edition used by a target removed")
 	}
 }

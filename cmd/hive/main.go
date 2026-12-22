@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
-	"github.com/rifatismailov/Anthophila_Hive/internal/checks"
 	"github.com/rifatismailov/Anthophila_Hive/internal/contract"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
@@ -34,7 +33,7 @@ const usageText = `usage: hive <command> [options]
   verify   <bundle.zip | release folder | https://.../folder>   check that DocScan PCs would accept a rules package
   init     --name NAME [--visibility private|public] [--floor vX.Y.Z]   new workspace
   ws       export --ws NAME --out FILE.tar.gz   |  ws import --ws NAME --from FILE.tar.gz
-           move a workspace to another Hive: base, vendors, decisions, own / critical rules, exceptions, tests, editions
+           move a workspace to another Hive: base, vendors, decisions, critical rules, exceptions, tests, editions
   key      new --kind rules|lists --ref env:NAME|keychain:SVC/ACCT|keepassxc:DB#ENTRY
   source   add --id ID --url URL [--ref main] [--commit SHA] [--token REF]
   source   pin --id ID --ref REF            show what changes and pin the source at REF
@@ -55,9 +54,6 @@ const usageText = `usage: hive <command> [options]
   dupes    [--level L0|L1|L4]                         duplicate rules of the library
   dupes    drop-in --pattern general/yara-rules-core.yar   drop the copies from those files (one is kept)
   dupes    keep --level L1 --key KEY --member ORIGIN|FILE|NAME
-  rule     check --kind org|critical <file.yar>      lint + compile with DocScan, nothing saved
-  rule     save  --kind org|critical <file.yar>      check and save into the workspace
-  rule     test  --kind org|critical --name NAME.yar  run the test files of the rules of that file
   build    [--bump patch|minor|major] [--offline]    candidate release: package, signature, contract, critical tests
   publish  --version vX.Y.Z --target ID              publish a built release (asks you to type the version; editions target: per-edition folders)
   lists    publish --target ID                       sign the exceptions (whitelist.json) and publish them (asks to confirm)
@@ -90,7 +86,7 @@ func main() {
 		os.Exit(cmdHealth())
 	}
 	sub := ""
-	if (cmd == "ws" || cmd == "key" || cmd == "source" || cmd == "import" || cmd == "target" || cmd == "rule" || cmd == "lists" || cmd == "vendor" || cmd == "user" || cmd == "keystore" || cmd == "forge" || cmd == "critical") && len(args) > 0 {
+	if (cmd == "ws" || cmd == "key" || cmd == "source" || cmd == "import" || cmd == "target" || cmd == "lists" || cmd == "vendor" || cmd == "user" || cmd == "keystore" || cmd == "forge" || cmd == "critical") && len(args) > 0 {
 		sub, args = args[0], args[1:]
 	} else if cmd == "dupes" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		sub, args = args[0], args[1:]
@@ -563,74 +559,6 @@ func run(cmd, sub string, args []string) error {
 		fmt.Printf("groups: L0 %d, L1 %d, L2 %d, L3 %d, L4 %d; resolved (one rule kept): %d\n", n["L0"], n["L1"], n["L2"], n["L3"], n["L4"], resolved)
 		return nil
 
-	case "rule check", "rule save":
-		kind := c.fs.String("kind", "org", "org | critical")
-		name := c.fs.String("name", "", "file name in the workspace (default: the base name of the file)")
-		c.fs.Parse(args)
-		if c.fs.NArg() != 1 {
-			return fmt.Errorf("give one .yar file")
-		}
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		b, err := os.ReadFile(c.fs.Arg(0))
-		if err != nil {
-			return err
-		}
-		n := *name
-		if n == "" {
-			n = baseName(c.fs.Arg(0))
-		}
-		var fs []checks.Finding
-		saved := false
-		if sub == "check" {
-			fs, err = a.OwnRuleCheck(w, *kind, n, string(b))
-		} else {
-			fs, saved, err = a.SaveOwnRule(w, *kind, n, string(b), who)
-		}
-		if err != nil {
-			return err
-		}
-		for _, f := range fs {
-			fmt.Printf("  %s:%d: %s: %s\n", n, f.Line, f.Level, f.Text)
-		}
-		switch {
-		case checks.HasErrors(fs):
-			return fmt.Errorf("%s has errors%s", n, map[bool]string{true: " - not saved", false: ""}[sub == "save"])
-		case saved:
-			fmt.Printf("saved %s/%s\n", *kind, n)
-		default:
-			fmt.Println("OK")
-		}
-		return nil
-
-	case "rule test":
-		kind := c.fs.String("kind", "org", "org | critical")
-		name := c.fs.String("name", "", "file name in the workspace")
-		c.fs.Parse(args)
-		a, w, err := open(c)
-		if err != nil {
-			return err
-		}
-		res, err := a.RunTests(w, *kind, *name)
-		if err != nil {
-			return err
-		}
-		bad := 0
-		for _, r := range res {
-			st := "OK  "
-			if !r.OK {
-				st, bad = "FAIL", bad+1
-			}
-			fmt.Printf("  %s %-20s expect %-8s %s  matched %v\n", st, r.Rule, r.Expect, r.Name, r.Matched)
-		}
-		if bad > 0 {
-			return fmt.Errorf("%d of %d tests failed", bad, len(res))
-		}
-		fmt.Printf("%d tests passed\n", len(res))
-		return nil
-
 	case "build ":
 		bump := c.fs.String("bump", "patch", "patch | minor | major")
 		offline := c.fs.Bool("offline", false, "do not read the versions on the targets")
@@ -1055,6 +983,11 @@ func open(c common) (*hive.App, *workspace.WS, error) {
 		return nil, nil, err
 	}
 	w, err := a.WS(*c.ws)
+	if w != nil {
+		for _, x := range w.Warnings {
+			fmt.Fprintln(os.Stderr, "warning:", x)
+		}
+	}
 	return a, w, err
 }
 

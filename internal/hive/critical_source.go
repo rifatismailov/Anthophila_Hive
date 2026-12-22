@@ -93,13 +93,13 @@ func (a *App) SyncCritical(w *workspace.WS, who string) (changed bool, nRules, n
 	if len(up) == 0 {
 		return false, 0, 0, fmt.Errorf("critical source %s @ %s has no critical/*.yar - nothing changed", cs.URL, c[:8])
 	}
-	for _, n := range w.OwnFiles("critical") {
+	for _, n := range w.CriticalFiles() {
 		if _, ok := up[n]; !ok {
-			os.Remove(w.OwnPath("critical", n))
+			os.Remove(w.CriticalPath(n))
 		}
 	}
 	for n, b := range up {
-		if err := os.WriteFile(w.OwnPath("critical", n), b, 0o644); err != nil {
+		if err := os.WriteFile(w.CriticalPath(n), b, 0o644); err != nil {
 			return false, 0, 0, err
 		}
 	}
@@ -153,5 +153,5 @@ func (a *App) SyncCritical(w *workspace.WS, who string) (changed bool, nRules, n
 		a.DB.Audit(w.Cfg.Name, who, "critical", fmt.Sprintf("synced @ %s: %d file(s), %d test(s)", c[:12], nRules, nTests))
 	}
 	w.Cfg.CriticalSource.Commit = c
-	return changed, nRules, nTests, a.ReindexOwn(w)
+	return changed, nRules, nTests, a.ReindexCritical(w)
 }

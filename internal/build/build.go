@@ -49,7 +49,7 @@ type Input struct {
 	// general/, maldoc/<джерело>/, file-index.yar і LICENSE-* беруться з генератора.
 	VendorTree string
 	// редакція пакета (workspace.Edition): без власних правил виявлення / без правил критичної інформації
-	NoOwn, NoCritical bool
+	NoCritical bool
 	// NoPolicy — без docscan-policy.yar (редакція «лише вендорні»): docscan-index.yar підключає лише file-index.yar
 	NoPolicy bool
 }
@@ -254,43 +254,6 @@ func Files(in Input) (map[string][]byte, []string, error) {
 			}
 		}
 	}
-	own, _ := filepath.Glob(filepath.Join(in.WSTree, "rules", "org", "*.yar"))
-	if in.NoOwn {
-		own = nil
-	}
-	sort.Strings(own)
-	if len(own) > 0 {
-		var inc strings.Builder
-		inc.WriteString("\n// Organisation rules (Anthophila_Hive workspace)\n")
-		for _, p := range own {
-			pkg := "org/" + filepath.Base(p)
-			if _, ok := files[pkg]; ok {
-				return nil, nil, fmt.Errorf("%s is already in source %s", pkg, in.SourceID)
-			}
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return nil, nil, err
-			}
-			for _, r := range yaraparse.Parse(string(b)).Rules {
-				if f, ok := names[r.Name]; ok {
-					return nil, nil, fmt.Errorf("rule name %s of %s is already used in %s - every detection rule is compiled together, names must be unique", r.Name, pkg, f)
-				}
-				names[r.Name] = pkg
-			}
-			files[pkg] = b
-			fmt.Fprintf(&inc, "include \"%s\"\n", pkg)
-		}
-		fi, ok := files["file-index.yar"]
-		if !ok {
-			return nil, nil, fmt.Errorf("source %s has no file-index.yar to include the organisation rules from", in.SourceID)
-		}
-		if !bytes.HasSuffix(fi, []byte("\n")) {
-			fi = append(fi, '\n')
-		}
-		files["file-index.yar"] = append(append([]byte(nil), fi...), inc.String()...)
-		notes = append(notes, fmt.Sprintf("%d organisation rule file(s) included from file-index.yar", len(own)))
-	}
-
 	// критичні правила простору
 	crit, _ := filepath.Glob(filepath.Join(in.WSTree, "critical", "*.yar"))
 	if in.NoCritical {

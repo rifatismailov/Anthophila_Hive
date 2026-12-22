@@ -61,7 +61,7 @@ func (s *Server) vendorPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Base = hive.BaseFiles(ws)
-	d.Critical, d.CritFiles = ws.Cfg.CriticalSource, ws.OwnFiles("critical")
+	d.Critical, d.CritFiles = ws.Cfg.CriticalSource, ws.CriticalFiles()
 	for _, e := range s.app.Keys.List() {
 		d.Keys = append(d.Keys, "hive:"+e.Name)
 	}

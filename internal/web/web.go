@@ -39,7 +39,6 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"github.com/rifatismailov/Anthophila_Hive/internal/store"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
-	"github.com/rifatismailov/Anthophila_Hive/internal/yaraparse"
 )
 
 //go:embed templates/*.html static/*
@@ -64,7 +63,7 @@ type Server struct {
 
 // getPages — що можна відкрити GET-запитом (сторінки без дій; дія через GET обійшла б роль і CSRF).
 var getPages = map[string]bool{
-	"/": true, "/docs": true, "/library": true, "/rule": true, "/own": true, "/own/edit": true, "/lists": true,
+	"/": true, "/docs": true, "/library": true, "/rule": true, "/lists": true,
 	"/sources": true, "/vendor": true, "/releases": true, "/release": true, "/release/download": true, "/publish": true,
 	"/lists/publish": true, "/editions": true,
 	"/forge/file": true, "/dupes": true, "/settings": true, "/keys": true,
@@ -175,8 +174,8 @@ func keyID(pub string) string {
 
 // postRole — мінімальна роль для дії (POST); переглядати (GET) може будь-хто з входом.
 var postRole = map[string]auth.Role{
-	"/decide": auth.Editor, "/own/save": auth.Editor, "/own/delete": auth.Editor, "/own/test/add": auth.Editor,
-	"/own/test/remove": auth.Editor, "/own/test/run": auth.Editor, "/lists/add": auth.Editor, "/lists/remove": auth.Editor,
+	"/decide":    auth.Editor,
+	"/lists/add": auth.Editor, "/lists/remove": auth.Editor,
 	"/sources/add": auth.Admin, "/sources/pin": auth.Editor, "/import/critical": auth.Admin, "/import/list": auth.Editor,
 	"/build": auth.Editor, "/dupes/keep": auth.Editor, "/dupes/drop-in": auth.Editor,
 	"/vendor/update": auth.Editor, "/vendor/pin": auth.Editor, "/vendor/regenerate": auth.Editor, "/vendor/import": auth.Admin,
@@ -318,8 +317,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	routes := map[string]func(http.ResponseWriter, *http.Request){
 		"/": s.home, "/ws/create": s.wsCreate, "/key/new": s.keyNew, "/target/add": s.targetAdd, "/target/token": s.targetToken,
 		"/library": s.library, "/rule": s.rule, "/decide": s.decide,
-		"/own": s.own, "/own/edit": s.ownEdit, "/own/save": s.ownSave, "/own/delete": s.ownDelete,
-		"/own/test/add": s.testAdd, "/own/test/remove": s.testRemove, "/own/test/run": s.testRun,
 		"/lists": s.lists, "/lists/add": s.listsAdd, "/lists/remove": s.listsRemove, "/lists/publish": s.listsPublish,
 		"/sources": s.sources, "/sources/add": s.sourcesAdd, "/sources/pin": s.sourcesPin,
 		"/import/critical": s.importCritical, "/import/list": s.importList,
@@ -448,8 +445,6 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	for _, k := range []string{"detection", "policy", "critical"} {
 		_, d.Counts[k], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Kind: k, Limit: 1})
 	}
-	_, d.Counts["org"], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Origin: "org", Limit: 1})
-	d.Counts["own"] = d.Counts["org"] + d.Counts["policy"] + d.Counts["critical"] // усе зі сторінки «Власні правила»
 	_, d.Counts["generator"], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Origin: "vendor", Kind: "dropped", Limit: 1})
 	dec, _ := ws.Decisions()
 	for _, x := range dec {
@@ -599,7 +594,7 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 	for _, x := range srcs {
 		d.Origins = append(d.Origins, x.ID)
 	}
-	d.Origins = append(d.Origins, "org", "critical")
+	d.Origins = append(d.Origins, "critical")
 	s.render(w, r, "library", "Бібліотека", d)
 }
 
@@ -607,7 +602,6 @@ type ruleData struct {
 	Origin, File, Name, Text string
 	Rule                     *store.Rule
 	Decision                 *workspace.Decision
-	Own                      bool
 	History                  []hive.RuleHistoryLine
 	Dropped                  string // відкинуте генератором: причина
 }
@@ -619,7 +613,6 @@ func (s *Server) rule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := ruleData{Origin: r.FormValue("origin"), File: r.FormValue("file"), Name: r.FormValue("name")}
-	d.Own = d.Origin == "org" || d.Origin == "critical"
 	d.History, _ = s.app.RuleHistory(ws, d.Name)
 	if d.Origin == "vendor" {
 		// відкинуте генератором: тексту в пакеті немає — причина і історія
@@ -663,227 +656,6 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.back(w, r, "/rule", "рішення збережено", "origin", d.Source, "file", d.File, "name", d.Rule)
-}
-
-// ---------------------------------------------------------------- власні правила
-
-type ownData struct {
-	Org, Critical []string
-	Tests         map[string]int
-	Policy        bool // є base/docscan-policy.yar
-	PolicyRules   int
-}
-
-func (s *Server) own(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := ownData{Org: ws.OwnFiles("org"), Critical: ws.OwnFiles("critical"), Tests: map[string]int{}}
-	if b, err := os.ReadFile(ws.OwnPath("policy", hive.PolicyFile)); err == nil {
-		d.Policy, d.PolicyRules = true, len(yaraparse.Parse(string(b)).Rules)
-	}
-	tests, _ := ws.Tests()
-	for _, t := range tests {
-		d.Tests[t.Scope]++
-	}
-	s.render(w, r, "own", "Власні правила", d)
-}
-
-type editData struct {
-	Kind, Name, Text string
-	New              bool
-	Findings         []checks.Finding
-	Saved            bool
-	Tests            []workspace.TestCase
-	Rules            []string
-	Results          []checks.TestResult
-	Template         string
-}
-
-const tplMalware = `rule ORG_Mal_FAMILY_YYYYMM
-{
-    meta:
-        description = "Що це за ШПЗ і де знайдено (інцидент, дата)"
-        author      = "служба безпеки"
-        date        = "DATE"
-        reference   = "номер інциденту / звіт"
-        hash        = "sha256 зразка"
-    strings:
-        $s1 = "унікальний рядок зі зразка" ascii wide
-        $s2 = { 4D 5A 90 00 }            // байти: hex
-        $s3 = /https?:\/\/[a-z0-9.-]{4,60}\/gate\.php/ nocase
-    condition:
-        uint16(0) == 0x5A4D and filesize < 5MB and 2 of ($s*)
-}
-`
-
-const tplCritical = `rule ORG_CATEGORY_WHAT
-{
-    meta:
-        description = "Який вид критичної інформації (з переліку організації)"
-        category    = "classified"
-        owner       = "хто відповідає за цей вид інформації"
-        author      = "служба безпеки"
-        date        = "DATE"
-    strings:
-        // текст нормалізований: малі літери, один пробіл; кирилиця — 2 байти на літеру
-        $a = /службов[^ ]{0,12} користуванн[^ ]{0,8}/
-        $b = "для внутрішнього використання"
-    condition:
-        any of them
-}
-`
-
-func (s *Server) ownEdit(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := editData{Kind: r.FormValue("kind"), Name: r.FormValue("name"), Template: r.FormValue("template")}
-	if d.Kind != "org" && d.Kind != "critical" && d.Kind != "policy" {
-		d.Kind = "org"
-	}
-	if d.Kind == "policy" {
-		d.Name = hive.PolicyFile
-	}
-	if d.Name == "" {
-		d.New = true
-		switch d.Template {
-		case "malware":
-			d.Kind, d.Text = "org", strings.ReplaceAll(tplMalware, "DATE", time.Now().Format("2006-01-02"))
-		case "critical":
-			d.Kind, d.Text = "critical", strings.ReplaceAll(tplCritical, "DATE", time.Now().Format("2006-01-02"))
-		}
-	} else {
-		b, err := os.ReadFile(ws.OwnPath(d.Kind, d.Name))
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		d.Text = string(b)
-		if d.Kind == "critical" {
-			d.Findings = checks.LintCritical(d.Text)
-		}
-	}
-	s.fillTests(ws, &d)
-	s.render(w, r, "edit", "Редактор", d)
-}
-
-func (s *Server) fillTests(ws *workspace.WS, d *editData) {
-	names := map[string]bool{}
-	for _, x := range yaraparse.Parse(d.Text).Rules {
-		names[x.Name] = true
-		d.Rules = append(d.Rules, x.Name)
-	}
-	tests, _ := ws.Tests()
-	for _, t := range tests {
-		if t.Scope == "rule" && names[t.Rule] {
-			d.Tests = append(d.Tests, t)
-		}
-	}
-}
-
-func (s *Server) ownSave(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	d := editData{Kind: r.FormValue("kind"), Name: strings.TrimSpace(r.FormValue("name")), Text: strings.ReplaceAll(r.FormValue("text"), "\r\n", "\n")}
-	d.New = r.FormValue("new") == "1"
-	if d.Name != "" && !strings.HasSuffix(d.Name, ".yar") {
-		d.Name += ".yar"
-	}
-	if d.New {
-		if _, err := os.Stat(ws.OwnPath(d.Kind, d.Name)); err == nil {
-			d.Findings = []checks.Finding{{Level: "error", Text: "файл " + d.Name + " уже є — відкрийте його або оберіть інше ім'я"}}
-			s.fillTests(ws, &d)
-			s.render(w, r, "edit", "Редактор", d)
-			return
-		}
-	}
-	if r.FormValue("action") == "check" {
-		d.Findings, err = s.app.OwnRuleCheck(ws, d.Kind, d.Name, d.Text)
-	} else {
-		d.Findings, d.Saved, err = s.app.SaveOwnRule(ws, d.Kind, d.Name, d.Text, who(r))
-		if d.Saved {
-			d.New = false
-		}
-	}
-	if err != nil {
-		d.Findings = append(d.Findings, checks.Finding{Level: "error", Text: err.Error()})
-	}
-	s.fillTests(ws, &d)
-	s.render(w, r, "edit", "Редактор", d)
-}
-
-func (s *Server) ownDelete(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	if err := s.app.DeleteOwnRule(ws, r.FormValue("kind"), r.FormValue("name"), who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/own", "файл прибрано")
-}
-
-func (s *Server) testAdd(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	f, h, err := r.FormFile("file")
-	if err != nil {
-		s.fail(w, r, fmt.Errorf("choose a file: %w", err))
-		return
-	}
-	defer f.Close()
-	tc := workspace.TestCase{Scope: "rule", Rule: r.FormValue("rule"), Expect: r.FormValue("expect"), Name: h.Filename, Kind: r.FormValue("sample_kind")}
-	if err := s.app.AddTest(ws, tc, f, who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/own/edit", "тестовий файл додано (у сховище, не в git)", "kind", r.FormValue("kind"), "name", r.FormValue("name"))
-}
-
-func (s *Server) testRemove(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	if err := s.app.RemoveTest(ws, "rule", r.FormValue("rule"), r.FormValue("blob"), who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/own/edit", "тест прибрано", "kind", r.FormValue("kind"), "name", r.FormValue("name"))
-}
-
-func (s *Server) testRun(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	d := editData{Kind: r.FormValue("kind"), Name: r.FormValue("name")}
-	b, err := os.ReadFile(ws.OwnPath(d.Kind, d.Name))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d.Text = string(b)
-	if d.Results, err = s.app.RunTests(ws, d.Kind, d.Name); err != nil {
-		d.Findings = []checks.Finding{{Level: "error", Text: err.Error()}}
-	}
-	s.fillTests(ws, &d)
-	s.render(w, r, "edit", "Редактор", d)
 }
 
 // ---------------------------------------------------------------- винятки
@@ -1348,8 +1120,6 @@ func docAnchor(path string) string {
 		return "sources"
 	case path == "/library" || path == "/rule" || path == "/decide":
 		return "library"
-	case strings.HasPrefix(path, "/own"):
-		return "own"
 	case strings.HasPrefix(path, "/lists"):
 		return "lists"
 	case strings.HasPrefix(path, "/dupes"):

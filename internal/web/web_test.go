@@ -156,8 +156,7 @@ func postForm(t *testing.T, s *Server, ts *httptest.Server, path string, v url.V
 
 func TestPagesAndProtection(t *testing.T) {
 	_, ts, _ := setup(t)
-	for _, p := range []string{"/", "/sources", "/library", "/library?q=Vendor&kind=detection", "/own", "/own/edit?template=malware",
-		"/own/edit?template=critical", "/lists", "/releases", "/ws/create",
+	for _, p := range []string{"/", "/sources", "/library", "/library?q=Vendor&kind=detection", "/lists", "/releases", "/ws/create",
 		"/rule?origin=docscan-rules&file=general%2Fa.yar&name=Vendor_A"} {
 		body := get(t, ts, p)
 		if strings.Contains(body, "template:") || !strings.Contains(body, "</html>") {
@@ -191,34 +190,8 @@ func TestFlowThroughForms(t *testing.T) {
 	if code != http.StatusSeeOther || !strings.Contains(get(t, ts, loc), "Відкинуто") {
 		t.Fatalf("decide: %d %s", code, loc)
 	}
-	// власне правило з помилкою — не зберігається
-	if s.app.Tools.Configured() {
-		_, body, _ := postForm(t, s, ts, "/own/save", url.Values{"new": {"1"}, "kind": {"org"}, "name": {"inc"}, "text": {"rule ORG_X { condition: nosuch }"}, "action": {"save"}})
-		if !strings.Contains(body, "nosuch") || strings.Contains(body, "Збережено") {
-			t.Fatalf("bad rule saved:\n%s", body)
-		}
-	}
-	_, body, _ := postForm(t, s, ts, "/own/save", url.Values{"new": {"1"}, "kind": {"org"}, "name": {"inc"}, "text": {"rule ORG_X { strings: $a = \"inc-marker\" condition: $a }"}, "action": {"save"}})
-	if !strings.Contains(body, "Збережено") {
-		t.Fatalf("good rule not saved:\n%s", body)
-	}
-	// тестовий файл (multipart)
-	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	for k, v := range map[string]string{"csrf": sessions[ts.URL].csrf, "ws": "org", "kind": "org", "name": "inc.yar", "rule": "ORG_X", "expect": "match", "sample_kind": "malware"} {
-		mw.WriteField(k, v)
-	}
-	fw, _ := mw.CreateFormFile("file", "dropper.exe")
-	fw.Write([]byte("MZ inc-marker"))
-	mw.Close()
-	resp, err := sessions[ts.URL].c.Post(ts.URL+"/own/test/add", mw.FormDataContentType(), &buf)
-	if err != nil || resp.StatusCode != http.StatusSeeOther {
-		b, _ := io.ReadAll(resp.Body)
-		t.Fatalf("test add: %v %d %s", err, resp.StatusCode, b)
-	}
-	if !strings.Contains(get(t, ts, "/own/edit?kind=org&name=inc.yar"), "dropper.exe") {
-		t.Fatal("test not listed")
-	}
+	// критичні правила з тестовим документом (імпорт теки, як docscan-critical)
+	importCritical(t, s, d)
 	// зразок не в git простору
 	ws := filepath.Join(d, "data", "workspaces", "org")
 	out, _ := (&gitx.Repo{Dir: ws}).Run("grep", "-l", "inc-marker", "HEAD", "--", "tests.yaml")
@@ -237,7 +210,7 @@ func TestFlowThroughForms(t *testing.T) {
 	if page := get(t, ts, "/lists?ws=org"); strings.Contains(page, `name="path"`) || strings.Contains(page, `name="lnk_target"`) {
 		t.Fatal("exception form still asks for path / lnk_target")
 	}
-	_, body, _ = postForm(t, s, ts, "/lists/publish", url.Values{"target": {"lists"}, "confirm": {"no"}})
+	_, body, _ := postForm(t, s, ts, "/lists/publish", url.Values{"target": {"lists"}, "confirm": {"no"}})
 	if !strings.Contains(body, "Введіть") {
 		t.Fatal("no confirmation page for lists")
 	}
@@ -478,12 +451,10 @@ func TestLoginTwoTabs(t *testing.T) {
 // Регресія: посилання зі сторінок мають відкриватися (раніше шлях з «/» кодувався двічі: critical%252Fzsu.yar).
 func TestLinksFromPagesOpen(t *testing.T) {
 	s, ts, _ := setup(t)
-	if fs, ok, err := s.app.SaveOwnRule(mustWS(t, s), "critical", "zsu.yar", "rule crit_x { strings: $a = \"службов\" condition: $a }\n", "admin"); !ok || err != nil {
-		t.Fatalf("%+v %v", fs, err)
-	}
-	hrefRe := regexp.MustCompile(`href="(/(?:rule|own/edit)\?[^"]+)"`)
+	importCritical(t, s, t.TempDir())
+	hrefRe := regexp.MustCompile(`href="(/rule\?[^"]+)"`)
 	seen := 0
-	for _, page := range []string{"/library?ws=org", "/library?ws=org&kind=critical", "/own?ws=org"} {
+	for _, page := range []string{"/library?ws=org", "/library?ws=org&kind=critical"} {
 		for _, m := range hrefRe.FindAllStringSubmatch(get(t, ts, page), -1) {
 			link := strings.ReplaceAll(m[1], "&amp;", "&")
 			if strings.Contains(link, "%25") {
@@ -496,14 +467,22 @@ func TestLinksFromPagesOpen(t *testing.T) {
 	if seen < 3 {
 		t.Fatalf("only %d links checked", seen)
 	}
-	// посилання «відкрити в редакторі» зі сторінки критичного правила
-	body := get(t, ts, "/rule?ws=org&origin=critical&file=critical%2Fzsu.yar&name=crit_x")
-	m := regexp.MustCompile(`href="(/own/edit\?[^"]+)"`).FindStringSubmatch(body)
-	if m == nil {
-		t.Fatal("no editor link")
+	if body := get(t, ts, "/rule?ws=org&origin=critical&file=critical%2Fzsu.yar&name=crit_x"); !strings.Contains(body, "службов") {
+		t.Fatalf("critical rule page:\n%s", body)
 	}
-	if !strings.Contains(get(t, ts, strings.ReplaceAll(m[1], "&amp;", "&")), "crit_x") {
-		t.Fatal("editor did not open the file")
+}
+
+// importCritical — критичне правило crit_x (critical/zsu.yar) і документ tests/match/doc.txt («inc-marker»), як з
+// репозиторію docscan-critical.
+func importCritical(t *testing.T, s *Server, dir string) {
+	t.Helper()
+	repo := filepath.Join(dir, "docscan-critical")
+	os.MkdirAll(filepath.Join(repo, "critical"), 0o755)
+	os.MkdirAll(filepath.Join(repo, "tests", "match"), 0o755)
+	os.WriteFile(filepath.Join(repo, "critical", "zsu.yar"), []byte("rule crit_x { meta: description = \"x\" category = \"x\" owner = \"x\" strings: $a = \"службов\" $b = \"inc-marker\" condition: any of them }\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, "tests", "match", "doc.txt"), []byte("hello inc-marker"), 0o644)
+	if _, _, err := s.app.ImportCritical(mustWS(t, s), repo, "admin"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -522,7 +501,7 @@ func TestDocsPageAndHelpLinks(t *testing.T) {
 		t.Fatalf("docs page:\n%s", body)
 	}
 	// кожна сторінка веде «? довідкою» на розділ, що існує
-	for _, p := range []string{"/", "/sources", "/vendor", "/library", "/own", "/lists", "/dupes", "/releases", "/settings", "/keys", "/profile", "/users"} {
+	for _, p := range []string{"/", "/sources", "/vendor", "/library", "/lists", "/dupes", "/releases", "/settings", "/keys", "/profile", "/users"} {
 		a := docAnchor(p)
 		if !strings.Contains(body, `id="`+a+`"`) {
 			t.Errorf("%s: no section #%s in the docs", p, a)
@@ -551,11 +530,11 @@ func TestEditionsWeb(t *testing.T) {
 	if len(ws.Cfg.Editions) != 2 || ws.Cfg.Editions[1].Description != "без нічого свого" {
 		t.Fatalf("saved %+v", ws.Cfg.Editions)
 	}
-	v.Set("e1_own", "on")
+	v.Set("e1_critical", "on")
 	v.Set("e1_rules", "")
 	v.Set("e1_white", "on")
 	if _, body, _ := postForm(t, s, ts, "/editions/save", v); !strings.Contains(body, "need the rules package") {
-		t.Fatalf("own without rules accepted:\n%s", body)
+		t.Fatalf("critical without rules accepted:\n%s", body)
 	}
 	bare := filepath.Join(d, "pollen.git")
 	if _, err := (&gitx.Repo{}).Run("init", "-q", "--bare", bare); err != nil {
@@ -796,19 +775,11 @@ func TestActionsNeedPOST(t *testing.T) {
 
 func TestWorkspaceTransfer(t *testing.T) {
 	s, ts, d := setup(t)
-	// тест із файлом у сховищі — має переїхати разом з файлом
+	// критичне правило з тестовим документом у сховищі — має переїхати разом з файлом
+	importCritical(t, s, d)
 	var buf bytes.Buffer
-	mw := multipart.NewWriter(&buf)
-	postForm(t, s, ts, "/own/save", url.Values{"new": {"1"}, "kind": {"org"}, "name": {"inc"}, "text": {"rule ORG_X { strings: $a = \"inc-marker\" condition: $a }"}, "action": {"save"}})
-	for k, v := range map[string]string{"csrf": sessions[ts.URL].csrf, "ws": "org", "kind": "org", "name": "inc.yar", "rule": "ORG_X", "expect": "match", "sample_kind": "document"} {
-		mw.WriteField(k, v)
-	}
-	fw, _ := mw.CreateFormFile("file", "doc.txt")
-	fw.Write([]byte("hello inc-marker"))
-	mw.Close()
-	if resp, err := sessions[ts.URL].c.Post(ts.URL+"/own/test/add", mw.FormDataContentType(), &buf); err != nil || resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("test add: %v", err)
-	}
+	var mw *multipart.Writer
+	var fw io.Writer
 	postForm(t, s, ts, "/lists/add", url.Values{"sha256": {strings.Repeat("e", 64)}, "comment": {`app (C:\Program Files\App\app.exe)`}})
 	// експорт
 	v := url.Values{"csrf": {sessions[ts.URL].csrf}, "ws": {"org"}}
@@ -825,7 +796,6 @@ func TestWorkspaceTransfer(t *testing.T) {
 	if !strings.Contains(get(t, ts, "/vendor?ws=copy"), "Перенести простір") {
 		t.Fatal("empty workspace offers no import")
 	}
-	buf.Reset()
 	mw = multipart.NewWriter(&buf)
 	mw.WriteField("csrf", sessions[ts.URL].csrf)
 	mw.WriteField("ws", "copy")
@@ -838,7 +808,7 @@ func TestWorkspaceTransfer(t *testing.T) {
 		t.Fatalf("import: %v %d %s", err, resp.StatusCode, b)
 	}
 	dst := filepath.Join(d, "data", "workspaces", "copy")
-	for _, f := range []string{"lists/whitelist.json", "rules/org/inc.yar", "tests.yaml"} {
+	for _, f := range []string{"lists/whitelist.json", "critical/zsu.yar", "tests.yaml"} {
 		a, _ := os.ReadFile(filepath.Join(d, "data", "workspaces", "org", f))
 		b, err := os.ReadFile(filepath.Join(dst, f))
 		if err != nil || !bytes.Equal(a, b) {

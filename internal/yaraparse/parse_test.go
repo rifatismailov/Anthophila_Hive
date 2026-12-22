@@ -76,4 +76,3 @@ func TestRemove(t *testing.T) {
 		t.Logf("%s", out)
 	}
 }
-

@@ -1,5 +1,5 @@
 {{define "home"}}{{template "head" .}}
-{{$p := .}}{{$c := .WS.Cfg}}{{with .Data}}
+{{$p := .}}{{$c := .WS.Cfg}}{{with .WS.Warnings}}<div class="warn">{{range .}}⚠ {{.}}<br>{{end}}</div>{{end}}{{with .Data}}
 <div class="hero">
   <div>
     <h1>COMMAND CENTER</h1>
@@ -14,9 +14,9 @@
 <div class="stats">
   <a class="stat" href="/library{{template "wsq" $p}}&kind=detection"><span>DETECTION RULES</span><b>{{index .Counts "package"}}</b><i>у пакеті (у бібліотеці {{index .Counts "detection"}})</i></a>
   <a class="stat cyan" href="/library{{template "wsq" $p}}&kind=critical"><span>CRITICAL RULES</span><b>{{index .Counts "critical"}}</b><i>третій прохід</i></a>
-  <a class="stat" href="/own{{template "wsq" $p}}"><span>ORG RULES</span><b>{{index .Counts "own"}}</b><i>виявлення {{index .Counts "org"}} · policy {{index .Counts "policy"}} · критичні {{index .Counts "critical"}}</i></a>
+  <a class="stat" href="/library{{template "wsq" $p}}&kind=policy"><span>POLICY</span><b>{{index .Counts "policy"}}</b><i>docscan-policy.yar (base/)</i></a>
   <a class="stat amber" href="/library{{template "wsq" $p}}"><span>DROPPED</span><b>{{index .Counts "dropped"}}</b><i>рішеннями · ще {{index .Counts "generator"}} генератором</i></a>
-  <a class="stat" href="/own{{template "wsq" $p}}"><span>TEST FILES</span><b>{{.Tests}}</b><i>у сховищі, не в git</i></a>
+  <a class="stat" href="/vendor{{template "wsq" $p}}#critical"><span>TEST FILES</span><b>{{.Tests}}</b><i>у сховищі, не в git</i></a>
   <a class="stat {{with .Releases}}{{if eq (index . 0).Result "PASS"}}ok{{else if eq (index . 0).Result "FAIL"}}bad{{else}}amber{{end}}{{end}}" href="/releases{{template "wsq" $p}}"><span>LAST BUILD</span><b>{{with .Releases}}{{(index . 0).Result}}{{else}}—{{end}}</b><i>{{with .Releases}}{{(index . 0).Version}} · {{(index . 0).Status}}{{else}}ще не збирали{{end}}</i></a>
 </div>
 <div class="grid">

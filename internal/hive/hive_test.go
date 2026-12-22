@@ -85,19 +85,6 @@ func TestEndToEnd(t *testing.T) {
 	if err := a.Decide(w, workspace.Decision{Source: "docscan-rules", File: "general/a.yar", Rule: "Vendor_FP", Status: "drop", Reason: "FP on clean documents"}, "tester"); err != nil {
 		t.Fatal(err)
 	}
-	// власне правило: помилка не зберігається, правильне — зберігається
-	if fs, saved, _ := a.SaveOwnRule(w, "org", "incident.yar", "rule Vendor_A { condition: true }\n", "tester"); saved || len(fs) == 0 {
-		t.Fatalf("name clash saved: %+v", fs)
-	}
-	if fs, saved, err := a.SaveOwnRule(w, "org", "incident.yar", "rule ORG_Mal_Incident { strings: $a = \"incident-marker\" condition: $a }\n", "tester"); !saved || err != nil {
-		t.Fatalf("%+v %v", fs, err)
-	}
-	a.AddTest(w, workspace.TestCase{Scope: "rule", Rule: "ORG_Mal_Incident", Expect: "match", Name: "sample.bin"}, strings.NewReader("xx incident-marker xx"), "tester")
-	a.AddTest(w, workspace.TestCase{Scope: "rule", Rule: "ORG_Mal_Incident", Expect: "no-match", Name: "clean.docx"}, strings.NewReader("nothing"), "tester")
-	res, err := a.RunTests(w, "org", "incident.yar")
-	if err != nil || len(res) != 2 || !res[0].OK || !res[1].OK {
-		t.Fatalf("tests %+v %v", res, err)
-	}
 	// списки
 	wl, warns, _ := a.Lists(w)
 	if len(wl.Entries) != 1 {

@@ -37,8 +37,8 @@
 {{if .History}}<section class="card"><h2>Історія у звітах генератора</h2>
 <table><tr><th>дата</th><th>версія</th><th>статус</th><th>причина / деталі</th></tr>
 {{range .History}}<tr><td>{{slice .Date 0 10}}</td><td><small>{{.Origin}} {{short .Rev}}</small></td><td>{{if eq .Status "—"}}<span class="hint">взято (або файл не в переліку)</span>{{else}}{{.Status}}{{end}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table></section>{{end}}
-{{if eq .Origin "vendor"}}{{else if .Own}}
-<p><a href="/own/edit?ws={{$ws}}&kind={{.Origin}}&name={{(slice .File (len (printf "%s/" .Origin)))}}">Відкрити в редакторі</a></p>
+{{if eq .Origin "vendor"}}{{else if eq .Origin "critical"}}
+<p class="hint">Критичні правила змінюються в їхньому джерелі (<a href="/vendor?ws={{$ws}}#critical">критичні правила</a>).</p>
 {{else}}
 <section class="card">
 <h2>Рішення</h2>

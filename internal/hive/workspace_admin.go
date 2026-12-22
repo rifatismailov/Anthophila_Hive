@@ -98,7 +98,7 @@ func (a *App) usedNames(w *workspace.WS) (map[string]bool, error) {
 }
 
 // KeepOne — у групі L0 / L1 лишити одне правило, решту правил джерела відкинути з причиною «duplicate of …».
-// Повертає, скільки відкинуто і які лишилися (на них посилаються інші правила або це власні правила).
+// Повертає, скільки відкинуто і які лишилися (на них посилаються інші правила або це не правила джерел).
 func (a *App) KeepOne(w *workspace.WS, level, key, keep, who string) (int, []string, error) {
 	groups, err := a.Dupes(w)
 	if err != nil {
@@ -185,7 +185,7 @@ func (a *App) dropDupes(w *workspace.WS, groups []DupGroup, keep func(dupes.Memb
 			}
 			switch {
 			case !isSource[m.Origin]:
-				skipped = append(skipped, m.File+":"+m.Name+" (own rule: edit it)")
+				skipped = append(skipped, m.File+":"+m.Name+" (not a source rule)")
 				continue
 			case used[m.Name] && m.Name != kept.Name:
 				skipped = append(skipped, m.File+":"+m.Name+" (other rules use it)")

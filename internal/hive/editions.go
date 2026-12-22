@@ -26,7 +26,6 @@ type EditionBuild struct {
 	PkgSHA    string   `json:"pkg_sha,omitempty"`
 	Files     int      `json:"files,omitempty"`
 	CritFiles int      `json:"crit_files,omitempty"` // файлів critical/ у пакеті
-	OwnFiles  int      `json:"own_files,omitempty"`  // файлів org/ у пакеті
 	Result    string   `json:"result"`               // PASS | FAIL | INCOMPLETE | "" (лише списки)
 	Notes     []string `json:"notes,omitempty"`
 }
@@ -45,10 +44,10 @@ func HasEditionsTarget(c workspace.Config) bool {
 func IsEditionsTarget(t workspace.Target) bool { return strings.HasPrefix(t.Kind, "editions-") }
 
 // buildEditions — пакети редакцій релізу: кожен склад правил (Variant) — один раз; склад основного пакета
-// (rules+own+critical) — це сам основний пакет (main).
+// (rules+critical) — це сам основний пакет (main).
 func (a *App) buildEditions(w *workspace.WS, in build.Input, o build.Options, main *build.Result, mainRes string) ([]EditionBuild, error) {
 	built := map[string]*EditionBuild{}
-	mainVariant := "rules+own+critical"
+	mainVariant := "rules+critical"
 	var out []EditionBuild
 	for _, e := range w.Cfg.EditionList() {
 		eb := EditionBuild{Edition: e, Variant: e.Variant()}
@@ -57,7 +56,7 @@ func (a *App) buildEditions(w *workspace.WS, in build.Input, o build.Options, ma
 			continue
 		}
 		if b, ok := built[eb.Variant]; ok {
-			eb.Dir, eb.PkgSHA, eb.Files, eb.CritFiles, eb.OwnFiles, eb.Result, eb.Notes = b.Dir, b.PkgSHA, b.Files, b.CritFiles, b.OwnFiles, b.Result, b.Notes
+			eb.Dir, eb.PkgSHA, eb.Files, eb.CritFiles, eb.Result, eb.Notes = b.Dir, b.PkgSHA, b.Files, b.CritFiles, b.Result, b.Notes
 			out = append(out, eb)
 			continue
 		}
@@ -67,7 +66,7 @@ func (a *App) buildEditions(w *workspace.WS, in build.Input, o build.Options, ma
 			r = main
 		} else {
 			vi := in
-			vi.NoOwn, vi.NoCritical, vi.NoPolicy = !e.Own, !e.Critical, e.NoPolicy
+			vi.NoCritical, vi.NoPolicy = !e.Critical, e.NoPolicy
 			if vi.NoCritical {
 				vi.Critical = nil
 			}
@@ -81,11 +80,8 @@ func (a *App) buildEditions(w *workspace.WS, in build.Input, o build.Options, ma
 		}
 		eb.Dir, eb.PkgSHA, eb.Files, eb.Result, eb.Notes = r.Dir, r.PkgSHA, r.Files, res, r.Notes
 		for p := range r.FileSHA {
-			switch {
-			case strings.HasPrefix(p, "critical/"):
+			if strings.HasPrefix(p, "critical/") {
 				eb.CritFiles++
-			case strings.HasPrefix(p, "org/"):
-				eb.OwnFiles++
 			}
 		}
 		c := eb
@@ -160,7 +156,7 @@ func (a *App) PlanEditions(w *workspace.WS, rel *store.Release, targetID string)
 }
 
 // PublishEditions — опублікувати редакції релізу в ціль editions-* (лише явна дія людини). ackPublic — людина
-// окремо підтвердила, що дані організації (критичні правила, списки, власні правила) стануть публічними.
+// окремо підтвердила, що дані організації (критичні правила, списки) стануть публічними.
 func (a *App) PublishEditions(w *workspace.WS, version, targetID, who string, ackPublic bool, say func(string, ...any)) (*publish.Result, error) {
 	rel, err := a.DB.Release(w.Cfg.Name, version)
 	if err != nil {
@@ -209,7 +205,7 @@ func (a *App) PublishEditions(w *workspace.WS, version, targetID, who string, ac
 		ListsKey: w.Cfg.ListsKey.Public, Hive: Version, PublicAck: ackPublic}
 	for _, eb := range plan.Editions {
 		pe := publish.EditionFiles{ID: eb.ID, Title: eb.Title, Description: eb.Description, Contents: eb.Contents(),
-			Critical: eb.CritFiles, Own: eb.OwnFiles, Files: eb.Files, PkgSHA: eb.PkgSHA}
+			Critical: eb.CritFiles, Files: eb.Files, PkgSHA: eb.PkgSHA}
 		if eb.Rules {
 			pe.RulesDir = eb.Dir
 		}

@@ -208,19 +208,16 @@ func TestVendorGeneratorFlow(t *testing.T) {
 	if _, err := a.MigrateBase(w, "t"); err == nil {
 		t.Fatal("moved twice")
 	}
-	// policy — редагується як власні правила (base/docscan-policy.yar), іде в пакет, не видаляється
+	// policy — base/docscan-policy.yar простору (змінюється разом з модулем docscan), іде в пакет
 	pol := "import \"docscan\"\nrule DS_P { meta: severity = \"HIGH\" condition: false }\nrule DS_Q { meta: severity = \"MEDIUM\" condition: false }\n"
-	if _, saved, err := a.SaveOwnRule(w, "policy", "other.yar", pol, "t"); err == nil || saved {
-		t.Fatal("policy saved under another name")
+	if err := os.WriteFile(filepath.Join(w.Dir, "base", PolicyFile), []byte(pol), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if fs, saved, err := a.SaveOwnRule(w, "policy", PolicyFile, pol, "t"); err != nil || !saved {
-		t.Fatalf("policy not saved: %v %+v", err, fs)
+	if _, err := w.Commit("policy", "t"); err != nil {
+		t.Fatal(err)
 	}
 	if got := packageFiles(t, a, w); !strings.Contains(string(got["docscan-policy.yar"]), "DS_Q") {
-		t.Fatal("edited policy not in the package")
-	}
-	if err := a.DeleteOwnRule(w, "policy", PolicyFile, "t"); err == nil {
-		t.Fatal("policy deleted")
+		t.Fatal("policy of the workspace not in the package")
 	}
 	if a.Tools.Configured() {
 		if b, err := a.Build(w, "patch", false, "t"); err != nil || !b.OK() {

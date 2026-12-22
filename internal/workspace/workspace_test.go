@@ -56,8 +56,8 @@ func TestRefusesBinaries(t *testing.T) {
 	if _, err := w.Commit("rule", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.OwnFiles("critical"); len(got) != 1 || got[0] != "zsu.yar" {
-		t.Fatalf("own files %v", got)
+	if got := w.CriticalFiles(); len(got) != 1 || got[0] != "zsu.yar" {
+		t.Fatalf("critical files %v", got)
 	}
 }
 
@@ -92,6 +92,7 @@ editions:
   - id: full
     title: Повна
     rules: true
+    own: true
     critical: true
     white: true
     black: true
@@ -106,9 +107,17 @@ editions:
 	if err := os.WriteFile(filepath.Join(d, "hive.yaml"), []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	os.MkdirAll(filepath.Join(d, "rules", "org"), 0o755)
+	os.WriteFile(filepath.Join(d, "rules", "org", "inc.yar"), []byte("rule ORG_X { condition: false }\n"), 0o644)
 	w, err := Open(d)
 	if err != nil {
 		t.Fatal(err)
+	}
+	ws := strings.Join(w.Warnings, "\n")
+	for _, x := range []string{"editions[0].own", "rules/org: 1"} {
+		if !strings.Contains(ws, x) {
+			t.Errorf("no warning about %s:\n%s", x, ws)
+		}
 	}
 	if len(w.Cfg.Editions) != 2 || w.Cfg.Editions[0].Black || w.Cfg.Editions[1].ID != "nocrit-black" || !w.Cfg.Editions[0].White {
 		t.Fatalf("editions %+v", w.Cfg.Editions)
@@ -117,7 +126,7 @@ editions:
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(d, "hive.yaml"))
-	for _, x := range []string{"lab:", "feeds:", "black:", "abuse_ch", "black-only"} {
+	for _, x := range []string{"lab:", "feeds:", "black:", "own:", "abuse_ch", "black-only"} {
 		if strings.Contains(string(b), x) {
 			t.Fatalf("%q left in hive.yaml:\n%s", x, b)
 		}

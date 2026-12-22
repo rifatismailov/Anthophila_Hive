@@ -41,7 +41,7 @@ func TestSyncCritical(t *testing.T) {
 	if err != nil || !changed || n != 2 || nt != 2 {
 		t.Fatalf("sync: %v %v %d %d", err, changed, n, nt)
 	}
-	if got := w.OwnFiles("critical"); len(got) != 2 {
+	if got := w.CriticalFiles(); len(got) != 2 {
 		t.Fatalf("critical files %v", got)
 	}
 	if changed, _, _, err := a.SyncCritical(w, "tester"); err != nil || changed {
@@ -52,7 +52,7 @@ func TestSyncCritical(t *testing.T) {
 	if changed, n, _, err := a.SyncCritical(w, "tester"); err != nil || !changed || n != 1 {
 		t.Fatalf("removal: %v %v %d", err, changed, n)
 	}
-	if got := w.OwnFiles("critical"); len(got) != 1 || got[0] != "zsu.yar" {
+	if got := w.CriticalFiles(); len(got) != 1 || got[0] != "zsu.yar" {
 		t.Fatalf("after removal %v", got)
 	}
 	tests, _ := w.Tests()

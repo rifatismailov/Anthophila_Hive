@@ -16,7 +16,6 @@
     <a href="/{{template "wsq" .}}" {{if eq .Path "/"}}class="on"{{end}}>▣ Огляд</a>
     <a href="/vendor{{template "wsq" .}}" {{if or (eq .Path "/vendor") (eq .Path "/sources")}}class="on"{{end}}>◇ Правила джерел</a>
     <a href="/library{{template "wsq" .}}" {{if or (eq .Path "/library") (eq .Path "/rule")}}class="on"{{end}}>▤ Бібліотека</a>
-    <a href="/own{{template "wsq" .}}" {{if hasPrefix .Path "/own"}}class="on"{{end}}>✎ Власні правила</a>
     <a href="/dupes{{template "wsq" .}}" {{if eq .Path "/dupes"}}class="on"{{end}}>⧉ Дублікати</a>
     <div class="grp">control</div>
     <a href="/lists{{template "wsq" .}}" {{if hasPrefix .Path "/lists"}}class="on"{{end}}>☰ Винятки</a>
@@ -70,7 +69,7 @@
 
 {{define "welcome"}}{{template "head" .}}
 <h1>Робочий простір</h1>
-<p>Простір — це організація: свої джерела, власні й критичні правила, списки, ключ підпису і цілі публікації.
+<p>Простір — це організація: свої джерела, рішення, критичні правила, винятки, ключ підпису і цілі публікації.
 Усе, що вирішує людина, зберігається в git простору.</p>
 <form method="post" action="/ws/create" class="card">
   {{template "hidden" .}}

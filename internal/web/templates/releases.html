@@ -50,7 +50,7 @@
 {{with .Editions}}<section class="card"><h2>Редакції</h2>
 <table><tr><th>редакція</th><th>склад</th><th>пакет</th><th>перевірка</th><th>завантажити</th></tr>
 {{range .}}<tr><td><b>{{.Title}}</b> <code>{{.ID}}</code></td><td><small>{{.Contents}}</small></td>
-<td>{{if .Rules}}<small>{{.Files}} файлів{{if .CritFiles}}, критичних {{.CritFiles}}{{end}}{{if .OwnFiles}}, власних {{.OwnFiles}}{{end}}<br><code>{{short .PkgSHA}}</code></small>{{else}}<small>лише списки</small>{{end}}</td>
+<td>{{if .Rules}}<small>{{.Files}} файлів{{if .CritFiles}}, критичних {{.CritFiles}}{{end}}<br><code>{{short .PkgSHA}}</code></small>{{else}}<small>лише списки</small>{{end}}</td>
 <td>{{if .Rules}}<span class="r-{{lower .Result}}">{{.Result}}</span>{{else}}—{{end}}</td>
 <td>{{if and .Rules (eq .Result "PASS") $p.Can.publisher}}<small><a href="/release/download?ws={{$ws}}&amp;v={{$.Data.Rel.Version}}&amp;edition={{.ID}}&amp;file=DocScan-rules-bundle.zip">bundle</a> ·
 <a href="/release/download?ws={{$ws}}&amp;v={{$.Data.Rel.Version}}&amp;edition={{.ID}}&amp;file=mirror">для теки</a></small>{{end}}</td></tr>{{end}}
