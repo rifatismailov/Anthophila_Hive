@@ -117,6 +117,7 @@ drop:
   - rule: INDICATOR_OLE_ObjectPool_Embedded_Files
     reason: 'slow (YARA: strings may slow down scanning)'
 old_year: 2016
+min_docscan: v1.0.10
 info:
   - rule: COD3NYM_Eazfuscator_String_Encryption
     reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'

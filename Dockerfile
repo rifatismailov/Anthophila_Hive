@@ -1,14 +1,14 @@
 # Anthophila_Hive — образ для сервера організації: Hive + DocScan yara / yarac (Linux) + git + bubblewrap.
 #
 #   docker build -t anthophila-hive .
-#   docker build --build-arg YARA_DOCSCAN_REF=v1.0.9 -t anthophila-hive .
+#   docker build --build-arg YARA_DOCSCAN_REF=v1.0.10 -t anthophila-hive .
 #
 # Розгортання — docs/DEPLOY.md.
 
 # ---------------------------------------------------------------- 1. DocScan yara / yarac (форк YARA 4.6 з модулем docscan)
 FROM debian:bookworm-slim AS yara
 ARG YARA_DOCSCAN_REPO=https://github.com/rifatismailov/yara-docscan.git
-ARG YARA_DOCSCAN_REF=v1.0.9
+ARG YARA_DOCSCAN_REF=v1.0.10
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates git build-essential automake autoconf libtool pkg-config flex bison libssl-dev \
     && rm -rf /var/lib/apt/lists/*
