@@ -56,13 +56,18 @@ type EditionsInput struct {
 
 var rulesNames = []string{install.PackageName, install.BundleName, install.SigName, install.ManifestName}
 
-// editionFiles — файли теки редакції (blacklist.json — чорний список старих версій DocScan: його в теці бути не
-// повинно, наступна публікація його прибирає).
-var editionFiles = map[string]bool{install.PackageName: true, install.BundleName: true, install.SigName: true, install.ManifestName: true,
-	"whitelist.json": true, "whitelist.json.sig": true, "blacklist.json": true, "blacklist.json.sig": true, "README.md": true}
+// listFiles — файли списків у теці редакції. Винятки лежать лише в редакції без правил (lists.url); у теках
+// редакцій з правилами їх від старого Hive (і чорного списку DocScan до v1.0.11) бути не повинно — публікація прибирає.
+var listFiles = []string{"whitelist.json", "whitelist.json.sig", "blacklist.json", "blacklist.json.sig"}
 
-// obsoleteLists — файли чорного списку (DocScan до v1.0.11): прибираються з цілі під час публікації винятків.
-var obsoleteLists = []string{"blacklist.json", "blacklist.json.sig"}
+// editionFiles — файли, які Hive кладе в теку редакції (і прибирає, коли їх у редакції більше немає).
+var editionFiles = func() map[string]bool {
+	m := map[string]bool{install.PackageName: true, install.BundleName: true, install.SigName: true, install.ManifestName: true, "README.md": true}
+	for _, n := range listFiles {
+		m[n] = true
+	}
+	return m
+}()
 
 // CurrentEditions — стан редакцій на цілі.
 func CurrentEditions(t workspace.Target, e Env) (map[string]EditionState, error) {
@@ -378,18 +383,22 @@ type readmeEdition struct {
 	EditionFiles
 	URL                string
 	RulesKey, ListsKey string
+	KeyEmbedded        bool // ключ правил вбудований у DocScan (manifest.RulesKeys): extra_public_keys не потрібен
 	Rules              bool
 	White              *lists.Signed
 	HasLists           bool
 }
 
 type readme struct {
-	In       EditionsInput
-	Date     string
-	Base     string // адреса цілі для ПК ("" — невідома)
-	Editions []readmeEdition
-	Ed       readmeEdition
-	Name     string
+	In          EditionsInput
+	Date        string
+	Base        string // адреса цілі для ПК ("" — невідома)
+	Editions    []readmeEdition
+	Ed          readmeEdition
+	Name        string
+	KeyEmbedded bool
+	FirstRules  *readmeEdition // приклад updater.json — перша редакція з правилами
+	Lists       *readmeEdition // редакція з винятками (якщо є)
 }
 
 func readmeData(t workspace.Target, in EditionsInput, cur EditionFiles) readme {
@@ -400,8 +409,12 @@ func readmeData(t workspace.Target, in EditionsInput, cur EditionFiles) readme {
 			d.Name = n
 		}
 	}
+	for _, k := range manifest.RulesKeys {
+		d.KeyEmbedded = d.KeyEmbedded || k == in.RulesKey
+	}
 	conv := func(ed EditionFiles) readmeEdition {
-		r := readmeEdition{EditionFiles: ed, Rules: ed.RulesDir != "", HasLists: len(ed.Lists) > 0, RulesKey: in.RulesKey, ListsKey: in.ListsKey}
+		r := readmeEdition{EditionFiles: ed, Rules: ed.RulesDir != "", HasLists: len(ed.Lists) > 0, RulesKey: in.RulesKey, ListsKey: in.ListsKey,
+			KeyEmbedded: d.KeyEmbedded}
 		if d.Base != "" {
 			r.URL = d.Base + "/" + ed.ID
 		} else {
@@ -416,6 +429,14 @@ func readmeData(t workspace.Target, in EditionsInput, cur EditionFiles) readme {
 	}
 	for _, ed := range in.Editions {
 		d.Editions = append(d.Editions, conv(ed))
+	}
+	for i := range d.Editions {
+		if d.Editions[i].Rules && d.FirstRules == nil {
+			d.FirstRules = &d.Editions[i]
+		}
+		if d.Editions[i].HasLists && d.Lists == nil {
+			d.Lists = &d.Editions[i]
+		}
 	}
 	d.Ed = conv(cur)
 	return d
@@ -436,18 +457,19 @@ var readmeFuncs = template.FuncMap{"short": func(s string) string {
 	return s
 }}
 
-// DocScanReleases — звідки ПК беруть саму програму DocScan (mirror.url у прикладі updater.json).
-const DocScanReleases = "https://github.com/rifatismailov/yara-docscan/releases/latest/download"
+// DocScanReleases — релізи самої програми DocScan (у "mode": "github" ПК беруть програму звідти).
+const DocScanReleases = "https://github.com/rifatismailov/yara-docscan/releases"
 
+// updater.json: правила з rules.mirror.url DocScan бере в будь-якому режимі (з DocScan 90c648d1), тож приклад —
+// "mode": "github" (програма з релізів DocScan). extra_public_keys — лише якщо ключ правил не вбудований у DocScan
+// (manifest.RulesKeys). Винятки — окремо, з редакції без правил (lists.url).
 var updaterJSON = `{{define "updater"}}` + "```json" + `
 {
 {{- if .Rules}}
-  "mode": "mirror",
-  "mirror": { "url": "` + DocScanReleases + `" },
-  "rules": { "mirror": { "url": "{{.URL}}" } },
-  "extra_public_keys": [ "{{.RulesKey}}" ]{{if .HasLists}},{{end}}
-{{- end}}
-{{- if .HasLists}}
+  "mode": "github",
+  "rules": { "mirror": { "url": "{{.URL}}" } }{{if not .KeyEmbedded}},
+  "extra_public_keys": [ "{{.RulesKey}}" ]{{end}}
+{{- else}}
   "lists": { "url": "{{.URL}}", "public_keys": [ "{{.ListsKey}}" ] }
 {{- end}}
 }
@@ -455,7 +477,7 @@ var updaterJSON = `{{define "updater"}}` + "```json" + `
 
 var rootReadme = template.Must(template.Must(template.New("root").Funcs(readmeFuncs).Parse(updaterJSON)).Parse(`# {{.Name}}
 
-Правила й списки для **DocScan**, які публікує [Anthophila_Hive](https://github.com/rifatismailov/Anthophila_Hive)
+Правила для **DocScan**, які публікує [Anthophila_Hive](https://github.com/rifatismailov/Anthophila_Hive)
 (простір ` + "`{{.In.Workspace}}`" + `). Поточна версія правил: **{{.In.Version}}** ({{.Date}}).
 
 Кожна тека — окрема **редакція**: свій склад і свій підписаний пакет. ПК читають лише теку своєї редакції.
@@ -467,15 +489,19 @@ var rootReadme = template.Must(template.Must(template.New("root").Funcs(readmeFu
 ## Як підключити ПК (DocScanUpdater, ` + "`updater.json`" + `)
 
 Адреса редакції для ПК: ` + "`{{if .Base}}{{.Base}}{{else}}<адреса цієї теки>{{end}}/<редакція>`" + `.
-Приклад — редакція ` + "`{{(index .Editions 0).ID}}`" + `:
+{{with .FirstRules}}Приклад — редакція ` + "`{{.ID}}`" + `:
 
-{{with index .Editions 0}}{{template "updater" .}}{{end}}
-
-* Правила з дзеркала DocScanUpdater бере лише в режимі ` + "`\"mode\": \"mirror\"`" + `; у цьому режимі потрібна й адреса
-  дзеркала самої програми (` + "`mirror.url`" + `: релізи DocScan на GitHub або дзеркало організації). Списки (` + "`lists.url`" + `) працюють у будь-якому режимі.
-* ПК довіряють лише підписаному: пакет правил — ключем ` + "`{{.In.RulesKey}}`" + ` (його додають у ` + "`extra_public_keys`" + `),
-  списки — ключем ` + "`{{.In.ListsKey}}`" + ` (` + "`lists.public_keys`" + `). Підпис і sha256 кожного файлу перевіряються до встановлення;
-  старішої версії за встановлену ПК не ставлять.
+{{template "updater" .}}
+{{end}}
+* Правила з ` + "`rules.mirror.url`" + ` DocScan бере в будь-якому режимі; ` + "`\"mode\": \"github\"`" + ` — сама програма з
+  [релізів DocScan](` + DocScanReleases + `).
+* ПК ставлять лише підписане: пакет правил — ключем ` + "`{{.In.RulesKey}}`" + `{{if .KeyEmbedded}} (вбудований у DocScan
+  для правил){{else}} (його додають у ` + "`extra_public_keys`" + `){{end}}. Підпис і sha256 кожного файлу перевіряються до
+  встановлення; старішої версії за встановлену ПК не ставлять.
+{{- with .Lists}}
+* Свої винятки (необов'язково, лише sha256) — окремим каналом з редакції ` + "`{{.ID}}`" + `:
+  ` + "`\"lists\": { \"url\": \"{{.URL}}\", \"public_keys\": [ \"{{.ListsKey}}\" ] }`" + `.
+{{- end}}
 * Встановити вручну: ` + "`docscan-updater.exe -InstallRules DocScan-rules-bundle.zip`" + ` (файл з теки редакції).
 
 Тут завжди лише остання версія кожної редакції; історія релізів — в Anthophila_Hive.
@@ -515,7 +541,7 @@ var editionReadme = template.Must(template.Must(template.New("edition").Funcs(re
 {{if .Rules}}
 Вручну на одному ПК: ` + "`docscan-updater.exe -InstallRules DocScan-rules-bundle.zip`" + `.
 {{end}}{{if not .Rules}}
-У цій редакції немає правил: ПК беруть їх з іншого джерела, а списки — звідси (` + "`lists.url`" + ` працює в будь-якому режимі).
+У цій редакції немає правил: лише винятки організації (` + "`lists.url`" + ` працює в будь-якому режимі, окремо від правил).
 {{end}}
 [← усі редакції](../README.md)
 {{end}}`))

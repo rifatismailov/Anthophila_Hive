@@ -2,15 +2,16 @@
   Anthophila Hive -> DocScan PC: install (or update) DocScan, trust the Hive CA, take rules and lists from Hive.
 
   Run as administrator (by hand, GPO startup script, SCCM, Wazuh):
-    powershell -ExecutionPolicy Bypass -File hive-pc-setup.ps1 [-Token <read token>] [-Edition full] [-ConfigOnly]
+    powershell -ExecutionPolicy Bypass -File hive-pc-setup.ps1 [-Token <read token>] [-Edition full|nocrit] [-ConfigOnly]
 
   1. imports the Hive CA into LocalMachine\Root (DocScanUpdater runs as SYSTEM - the user store is not enough);
   2. checks that this PC reads the Hive mirror with the token;
   3. downloads DocScan-Install.ps1 from the GitHub release and runs it with -UpdateConfig (updater.json for Hive:
      rules <- <Hive>/mirror/<target>/<edition>, lists <- <Hive>/mirror/<target>/lists, the organisation's keys;
-     the program itself keeps coming from GitHub). A new PC also gets -Rules (the yara-docscan-rules bundle from
-     GitHub); DocScanUpdater then installs the newer Hive release. On a PC with DocScan the program is updated,
-     the installed rules stay. -ConfigOnly: no installer, only updater.json;
+     the program itself keeps coming from GitHub, "mode": "github"; rules.mirror.url works in any mode). A new PC
+     gets its first rules from the installer itself (DocScan 90c648d1+), DocScanUpdater then installs the Hive
+     release. On a PC with DocScan the program is updated, the installed rules stay. -ConfigOnly: no installer, only
+     updater.json;
   4. restarts DocScanUpdater.
   Safe to run again. The CA, address and public keys are public; the read token is a secret: not in git - pass
   -Token, set $env:HIVE_TOKEN or type it when asked. deploy/pc/make-pc-setup.sh writes a copy with the token inside
@@ -23,11 +24,10 @@ param(
   [string]$RulesKey = '__RULES_KEY__',
   [string]$ListsKey = '__LISTS_KEY__',
   [string]$Target   = 'pcs',
-  [string]$Edition  = 'nocrit-black',
+  [string]$Edition  = 'nocrit',   # full: with the organisation's critical-information rules
   [string]$CaFile   = '',
   [string]$DataDir  = "$env:ProgramData\DocScan",
   [string]$DocScanRepo = 'rifatismailov/yara-docscan',
-  [string]$RulesRepo   = 'rifatismailov/yara-docscan-rules',
   [switch]$ConfigOnly,
   [switch]$DetectOnly
 )
@@ -97,12 +97,11 @@ foreach ($u in "$rulesBase/rules-manifest.json", "$listsBase/whitelist.json.sig"
 
 # 3. updater.json for Hive
 $cfg = [ordered]@{
-  mode = 'mirror'; check_every_hours = 6
-  github = @{ repo = $DocScanRepo }
-  mirror = @{ url = "https://github.com/$DocScanRepo/releases/latest/download" }   # the program: GitHub releases
+  mode = 'github'; check_every_hours = 6
+  github = @{ repo = $DocScanRepo }   # the program: GitHub releases
   marker = @{ file = "$DataDir\update\update.json" }; window = ''
   extra_public_keys = @($RulesKey)
-  rules = [ordered]@{ off = $false; github = @{ repo = $RulesRepo }; mirror = @{ url = ($rulesBase -replace '^https://', "https://pc:$Token@") } }
+  rules = [ordered]@{ off = $false; mirror = @{ url = ($rulesBase -replace '^https://', "https://pc:$Token@") } }
   lists = [ordered]@{ url = $listsBase; check_every_hours = 24; public_keys = @($ListsKey); token = $Token }
 }
 $json = $cfg | ConvertTo-Json -Depth 6
@@ -122,7 +121,6 @@ try {
     Step "DocScan from https://github.com/$DocScanRepo/releases/latest"
     Invoke-WebRequest -UseBasicParsing "https://github.com/$DocScanRepo/releases/latest/download/DocScan-Install.ps1" -OutFile $inst
     $a = @('-ExecutionPolicy', 'Bypass', '-File', $inst, '-UpdateConfig', $tmpCfg)
-    if (-not $installed) { $a += @('-Rules', "https://github.com/$RulesRepo/releases/latest/download/DocScan-rules-bundle.zip") }
     if ($DetectOnly) { $a += '-DetectOnly' }
     & powershell.exe @a
     if ($LASTEXITCODE -ne 0) { Fail "DocScan-Install.ps1 failed (exit $LASTEXITCODE)" }

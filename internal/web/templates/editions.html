@@ -1,11 +1,11 @@
 {{define "editions"}}{{template "head" .}}
 {{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}
 <h1>Редакції пакета</h1>
-<p class="hint">Редакція — склад, який отримують ПК, що читають її теку: пакет правил (правила джерел, критичні) і / або
-винятки (whitelist.json). Усі редакції релізу збираються з того самого коміту простору; кожна — окремий підписаний пакет.
+<p class="hint">Редакція — склад, який отримують ПК, що читають її теку: пакет правил (правила джерел, критичні) або
+винятки (whitelist.json — лише в редакції без правил). Усі редакції релізу збираються з того самого коміту простору; кожна — окремий підписаний пакет.
 Редакції з однаковим складом правил ділять один пакет. Публікуються в ціль <code>editions-branch</code> (git-репозиторій, напр.
 публічний <code>Anthophila_Pollen</code>) або <code>editions-folder</code>: кожна редакція — тека <code>&lt;id&gt;/</code> з README.
-ПК: <code>rules.mirror.url</code> = <code>lists.url</code> = <code>&lt;адреса цілі&gt;/&lt;id&gt;</code>.</p>
+ПК: <code>rules.mirror.url</code> = <code>&lt;адреса цілі&gt;/&lt;id&gt;</code>, винятки окремо — <code>lists.url</code> = <code>&lt;адреса цілі&gt;/lists</code>.</p>
 {{if not .Building}}<p class="warn">Ціль редакцій ще не задано — збирання редакцій не збирає. Додайте ціль <code>editions-branch</code> /
 <code>editions-folder</code> на <a href="/{{template "wsq" $p}}">огляді</a> (PUBLISH TARGETS).</p>{{end}}
 
@@ -37,7 +37,7 @@
 {{if and $p.Can.admin (not .Default)}}<form method="post" action="/editions/save" class="row">{{template "hidden" $p}}<input type="hidden" name="action" value="reset">
 <button class="small">Повернути набір за замовчуванням</button></form>{{end}}
 <p class="hint">«policy DocScan» — <code>docscan-policy.yar</code> (вердикти й знешкодження модуля docscan); без неї — лише вендорні правила.
-«Критичні» — лише разом з пакетом правил. Редакцію, яку називає ціль, не прибрати, поки ціль її називає.
+«Критичні» — лише разом з пакетом правил; «винятки» — лише без нього. Редакцію, яку називає ціль, не прибрати, поки ціль її називає.
 Зміни діють з наступного збирання: уже зібрані релізи публікуються з тим складом, з яким їх зібрано.</p>
 </section>
 

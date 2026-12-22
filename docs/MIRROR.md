@@ -13,16 +13,14 @@ Hive: реліз / списки --(Опублікувати)--> тека ціл�
 
 | Редакція | Що в ній |
 |---|---|
-| `full` | усі правила (джерел, власні, критичні) і винятки |
-| `full-black` | усі правила, без винятків |
-| `nocrit-black` | правила виявлення ШПЗ, без критичних правил (так само, як `nocrit`) |
-| `nocrit` | лише правила виявлення ШПЗ |
+| `full` | правила джерел і правила критичної інформації організації |
+| `nocrit` | правила виявлення ШПЗ з джерел, без критичних правил |
 | `vendor` | лише правила джерел, без policy DocScan |
-| `lists` | лише винятки (`whitelist.json`) |
+| `lists` | лише винятки (`whitelist.json`, лише sha256) |
 
-Чорного списку й перевірки за хешами в DocScan більше немає (v1.0.11): відоме ШПЗ виявляють правила YARA, а з
-дзеркала береться лише `whitelist.json` (винятки). Назви `full-black` і `nocrit-black` лишилися, щоб не міняти
-адреси на ПК, які вже їх читають.
+Винятки — окремий канал (`lists.url` → `…/lists`), у пакетах правил їх немає. Редакцій `full-black` і `nocrit-black`
+більше немає (той самий склад, що `full` / `nocrit`): ціль, що їх називала, публікує `full` / `nocrit`, а ПК з
+адресою `…/nocrit-black` треба перевести на `…/nocrit` (скрипт нижче з новою редакцією або поле «Дзеркало правил»).
 
 - **Токен читання.** Без нього дзеркало відповідає 401. Після 20 хибних токенів з однієї адреси за 10 хвилин ця
   адреса тимчасово блокується. Кожна відмова потрапляє в журнал безпеки (Wazuh: `mirror.denied`, `mirror.blocked`).
@@ -49,13 +47,13 @@ Hive: реліз / списки --(Опублікувати)--> тека ціл�
 
 1. **Релізи** → потрібна версія (PASS) → **Опублікувати в pcs**, ввести пароль сховища ключів. Реліз
    розкладається в усі редакції цілі.
-2. **Винятки** → вкладка **Опублікувати** → «Опублікувати в pcs» → **Підписати й опублікувати**. Старий
-   `blacklist.json` з цілі при цьому прибирається.
+2. **Винятки** → вкладка **Опублікувати** → «Опублікувати в pcs» → **Підписати й опублікувати**. Списки, що лишилися
+   в теках редакцій з правилами від старого Hive (`whitelist.json`, `blacklist.json`), при цьому прибираються.
 
 Перевірити на самому сервері (`TOKEN` — токен дзеркала):
 
 ```sh
-curl -k -u pc:TOKEN https://127.0.0.1/mirror/pcs/nocrit-black/rules-manifest.json   # версія релізу
+curl -k -u pc:TOKEN https://127.0.0.1/mirror/pcs/nocrit/rules-manifest.json         # версія релізу
 curl -k -u pc:TOKEN https://127.0.0.1/mirror/pcs/lists/                             # whitelist.json, whitelist.json.sig
 ```
 
@@ -74,7 +72,7 @@ sudo deploy/pc/make-pc-setup.sh --company <org>
 На ПК (DocScan уже встановлено), PowerShell від адміністратора:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File <org>-pc-setup.ps1                        # редакція nocrit-black
+powershell -ExecutionPolicy Bypass -File <org>-pc-setup.ps1                        # редакція nocrit
 powershell -ExecutionPolicy Bypass -File <org>-pc-setup.ps1 -Edition full          # з критичними правилами
 ```
 
@@ -118,8 +116,7 @@ DocScan → **Оновлення** (`http://127.0.0.1:8741/updates`). Те са�
 
 | Поле | Значення |
 |---|---|
-| Програма → Звідки | `mirror — дзеркало організації` |
-| Програма → Дзеркало | `https://github.com/rifatismailov/yara-docscan/releases/latest/download` (Hive програму не роздає) |
+| Програма → Звідки | `github` (релізи DocScan; Hive програму не роздає) |
 | Правила → Дзеркало правил | `https://pc:TOKEN@<сервер>/mirror/pcs/<редакція>` |
 | Правила → Ключі організації | ключ організації (`ed25519:…`), старі ключі прибрати |
 | Списки → Дзеркало списків | `https://<сервер>/mirror/pcs/lists` |
@@ -130,17 +127,17 @@ DocScan → **Оновлення** (`http://127.0.0.1:8741/updates`). Те са�
 передається як пароль у самій адресі. Ім'я перед двокрапкою (`pc`) може бути будь-яким, Hive перевіряє лише токен.
 У журналах DocScan токен замаскований (`pc:***@`).
 
-**Редакція правил:** `nocrit-black` — без пошуку критичної інформації в документах, `full` — з ним. Списки ПК бере
+**Редакція правил:** `nocrit` — без пошуку критичної інформації в документах, `full` — з ним. Правила з
+`rules.mirror.url` DocScan бере в будь-якому режимі (DocScan 90c648d1+). Списки ПК бере
 окремо, з адреси списків (`…/lists`).
 
 Те саме у файлі `updater.json`:
 
 ```json
 {
-  "mode": "mirror",
+  "mode": "github",
   "check_every_hours": 6,
-  "mirror": { "url": "https://github.com/rifatismailov/yara-docscan/releases/latest/download" },
-  "rules":  { "mirror": { "url": "https://pc:TOKEN@<hive-ip>/mirror/pcs/nocrit-black" } },
+  "rules":  { "mirror": { "url": "https://pc:TOKEN@<hive-ip>/mirror/pcs/nocrit" } },
   "lists":  { "url": "https://<hive-ip>/mirror/pcs/lists", "token": "TOKEN",
               "public_keys": ["ed25519:<ключ списків>"], "check_every_hours": 24 },
   "extra_public_keys": ["ed25519:<ключ організації>"]
@@ -153,7 +150,7 @@ DocScan → **Оновлення** (`http://127.0.0.1:8741/updates`). Те са�
 ## 5. Перевірка на ПК
 
 ```powershell
-curl.exe --ssl-no-revoke -u pc:TOKEN https://<hive-ip>/mirror/pcs/nocrit-black/rules-manifest.json
+curl.exe --ssl-no-revoke -u pc:TOKEN https://<hive-ip>/mirror/pcs/nocrit/rules-manifest.json
 Restart-Service DocScanUpdater
 ```
 

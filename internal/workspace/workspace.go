@@ -179,19 +179,11 @@ func Open(dir string) (*WS, error) {
 	if own, _ := filepath.Glob(filepath.Join(dir, "rules", "org", "*.yar")); len(own) > 0 {
 		w.Warnings = append(w.Warnings, fmt.Sprintf("rules/org: %d файл(ів) власних правил виявлення — Hive їх більше не збирає (лише публічні правила джерел і критичні правила організації); файли лишаються в історії git простору", len(own)))
 	}
-	// старі простори: розділи lab / feeds і чорний список у редакціях — читаються й відкидаються (редакція лише з
-	// чорним списком зникає: їй більше нічого публікувати)
 	w.Cfg.LegacyLab, w.Cfg.LegacyFeeds = nil, nil
-	if len(w.Cfg.Editions) > 0 {
-		var eds []Edition
-		for _, e := range w.Cfg.Editions {
-			e.Black = false
-			if e.Rules || e.White {
-				eds = append(eds, e)
-			}
-		}
-		w.Cfg.Editions = eds
+	for i := range w.Cfg.Editions {
+		w.Cfg.Editions[i].Black = false
 	}
+	w.Warnings = append(w.Warnings, w.Cfg.normalizeEditions()...)
 	if len(w.Cfg.Editions) > 0 { // id редакції — ім'я теки на цілі: без "../" навіть у правленому вручну hive.yaml
 		if err := CheckEditions(w.Cfg.Editions); err != nil {
 			return nil, fmt.Errorf("hive.yaml: %w", err)

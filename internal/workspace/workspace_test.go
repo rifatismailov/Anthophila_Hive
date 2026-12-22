@@ -88,6 +88,11 @@ feeds:
       "off": true
   exceptions:
     abababababababababababababababababababababababababababababababab: FP
+targets:
+  - id: pcs
+    kind: editions-folder
+    path: /srv/x
+    editions: [full-black, nocrit-black, gone]
 editions:
   - id: full
     title: Повна
@@ -96,9 +101,17 @@ editions:
     critical: true
     white: true
     black: true
+  - id: full-black
+    title: Повна без винятків
+    rules: true
+    critical: true
   - id: nocrit-black
     title: Без критичних
     rules: true
+    black: true
+  - id: lists
+    title: Списки
+    white: true
     black: true
   - id: black-only
     title: Лише чорний
@@ -114,13 +127,17 @@ editions:
 		t.Fatal(err)
 	}
 	ws := strings.Join(w.Warnings, "\n")
-	for _, x := range []string{"editions[0].own", "rules/org: 1"} {
+	for _, x := range []string{"editions[0].own", "rules/org: 1", "той самий склад, що й full", "редакції gone більше немає", "black-only: нічого публікувати"} {
 		if !strings.Contains(ws, x) {
 			t.Errorf("no warning about %s:\n%s", x, ws)
 		}
 	}
-	if len(w.Cfg.Editions) != 2 || w.Cfg.Editions[0].Black || w.Cfg.Editions[1].ID != "nocrit-black" || !w.Cfg.Editions[0].White {
+	// full без винятків (вони лише в редакції без правил), full-black — той самий склад: прибрано, ціль бере full
+	if len(w.Cfg.Editions) != 3 || w.Cfg.Editions[0].White || w.Cfg.Editions[1].ID != "nocrit-black" || w.Cfg.Editions[2].ID != "lists" {
 		t.Fatalf("editions %+v", w.Cfg.Editions)
+	}
+	if got := strings.Join(w.Cfg.Targets[0].Editions, ","); got != "full,nocrit-black" {
+		t.Fatalf("target editions %s\n%s", got, strings.Join(w.Warnings, "\n"))
 	}
 	if err := w.SaveConfig(); err != nil {
 		t.Fatal(err)

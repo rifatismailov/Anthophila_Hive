@@ -75,7 +75,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 		t.Fatalf("build %s: %s %s", br.Version, rel.Result, rel.Report)
 	}
 	eds := a.ReleaseEditions(rel)
-	if len(eds) != 6 {
+	if len(eds) != 4 {
 		t.Fatalf("editions: %d", len(eds))
 	}
 	dirs := map[string]bool{}
@@ -122,7 +122,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 		t.Fatalf("public without ack: %v", err)
 	}
 	plan, err := a.PlanEditions(w, rel, "pollen")
-	if err != nil || !plan.NeedsAck || len(plan.Sensitive["full"]) != 2 || plan.Sensitive["vendor"] != nil {
+	if err != nil || !plan.NeedsAck || len(plan.Sensitive["full"]) != 1 || len(plan.Sensitive["lists"]) != 1 || plan.Sensitive["vendor"] != nil {
 		t.Fatalf("plan %+v %v", plan, err)
 	}
 	if _, err := a.PublishEditions(w, br.Version, "pollen", "tester", true, nil); err != nil {
@@ -142,7 +142,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 			t.Fatalf("%s: critical %v", id, hasCrit)
 		}
 	}
-	if show("full-black/whitelist.json") != "" || show("full-black/blacklist.json") != "" || show("full/whitelist.json") == "" || show("lists/whitelist.json") == "" || show("lists/rules-manifest.json") != "" {
+	if show("full-black/rules-manifest.json") != "" || show("full/whitelist.json") != "" || show("lists/whitelist.json") == "" || show("lists/rules-manifest.json") != "" {
 		t.Fatal("lists in editions")
 	}
 	if !strings.Contains(show("README.md"), "| [Повна](full/)") {

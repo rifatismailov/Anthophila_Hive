@@ -520,14 +520,23 @@ func TestEditionsWeb(t *testing.T) {
 		t.Fatalf("editions page:\n%s", body)
 	}
 	v := url.Values{"n": {"3"},
-		"e0_id": {"full"}, "e0_title": {"Повна"}, "e0_rules": {"on"}, "e0_own": {"on"}, "e0_critical": {"on"}, "e0_white": {"on"},
+		"e0_id": {"full"}, "e0_title": {"Повна"}, "e0_rules": {"on"}, "e0_critical": {"on"}, "e0_white": {"on"},
 		"e1_id": {"vendor"}, "e1_title": {"Лише джерела"}, "e1_desc": {"без нічого свого"}, "e1_rules": {"on"},
 		"e2_id": {""}}
+	if _, body, _ := postForm(t, s, ts, "/editions/save", v); !strings.Contains(body, "exceptions go only into an edition without rules") {
+		t.Fatalf("exceptions in a rules edition accepted:\n%s", body)
+	}
+	v.Set("e0_white", "")
+	v.Set("n", "4")
+	v.Set("e2_id", "lists")
+	v.Set("e2_title", "Винятки")
+	v.Set("e2_white", "on")
+	v.Set("e3_id", "")
 	if code, body, _ := postForm(t, s, ts, "/editions/save", v); code != http.StatusSeeOther {
 		t.Fatalf("save %d %s", code, body)
 	}
 	ws, _ := s.app.WS("org")
-	if len(ws.Cfg.Editions) != 2 || ws.Cfg.Editions[1].Description != "без нічого свого" {
+	if len(ws.Cfg.Editions) != 3 || ws.Cfg.Editions[1].Description != "без нічого свого" {
 		t.Fatalf("saved %+v", ws.Cfg.Editions)
 	}
 	v.Set("e1_critical", "on")
@@ -540,7 +549,7 @@ func TestEditionsWeb(t *testing.T) {
 	if _, err := (&gitx.Repo{}).Run("init", "-q", "--bare", bare); err != nil {
 		t.Fatal(err)
 	}
-	if code, body, _ := postForm(t, s, ts, "/target/add", url.Values{"id": {"pollen"}, "kind": {"editions-branch"}, "repo": {bare}, "branch": {"main"}, "public": {"on"}, "editions": {"full, vendor"}}); code != http.StatusSeeOther {
+	if code, body, _ := postForm(t, s, ts, "/target/add", url.Values{"id": {"pollen"}, "kind": {"editions-branch"}, "repo": {bare}, "branch": {"main"}, "public": {"on"}, "editions": {"full, vendor, lists"}}); code != http.StatusSeeOther {
 		t.Fatalf("target %d %s", code, body)
 	}
 	if !s.app.Tools.Configured() {
@@ -565,13 +574,15 @@ func TestEditionsWeb(t *testing.T) {
 		t.Fatalf("publish %d %s", code, body)
 	}
 	r := &gitx.Repo{Dir: bare, Bare: true}
-	for _, p := range []string{"README.md", "full/rules-manifest.json", "full/whitelist.json", "vendor/rules-manifest.json"} {
+	for _, p := range []string{"README.md", "full/rules-manifest.json", "lists/whitelist.json", "vendor/rules-manifest.json"} {
 		if b, _ := r.Show("main", p); b == nil {
 			t.Fatalf("%s not published", p)
 		}
 	}
-	if b, _ := r.Show("main", "vendor/whitelist.json"); b != nil {
-		t.Fatal("vendor edition got the whitelist")
+	for _, p := range []string{"vendor/whitelist.json", "full/whitelist.json"} {
+		if b, _ := r.Show("main", p); b != nil {
+			t.Fatalf("%s: a rules edition got the exceptions", p)
+		}
 	}
 	// завантаження пакета редакції
 	z := get(t, ts, "/release/download?ws=org&v=v1.0.1&edition=vendor&file=mirror")

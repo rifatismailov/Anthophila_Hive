@@ -167,9 +167,11 @@ Google Authenticator). Після 5 невдалих спроб облікови
 <section class="card" id="editions"><h2>8.1 Редакції (кілька складів пакета, напр. Anthophila_Pollen)</h2>
 <p>Один реліз <code>vX.Y.Z</code> — кілька <b>редакцій</b>: кожна має свій склад (правила джерел, критичні; винятки), свою назву й опис і свій підписаний пакет. ПК читають лише теку своєї редакції.</p>
 <ol>
-<li><a href="/editions">Редакції</a> — набір (за замовчуванням: <code>full</code>, <code>full-black</code>, <code>nocrit-black</code>,
-<code>nocrit</code>, <code>vendor</code>, <code>lists</code>; <code>full-black</code> і <code>nocrit-black</code> — назви тек лишилися для
-сумісності з ПК, що вже їх читають, чорного списку в них немає); адміністратор змінює склад, назви, описи, додає свої.</li>
+<li><a href="/editions">Редакції</a> — набір (за замовчуванням: <code>full</code> — правила джерел і критичні, <code>nocrit</code> —
+без критичних, <code>vendor</code> — лише правила джерел, <code>lists</code> — лише винятки); адміністратор змінює склад, назви, описи,
+додає свої. Винятки — лише в редакції без правил: ПК беруть їх окремим каналом (<code>lists.url</code>), не з пакета правил.
+Редакції з однаковим складом не публікуються (старі <code>full-black</code> / <code>nocrit-black</code> = <code>full</code> /
+<code>nocrit</code>: ціль, що їх називала, публікує <code>full</code> / <code>nocrit</code>; ПК переведіть на нову адресу).</li>
 <li>Ціль <code>editions-branch</code> (git-репозиторій, напр. <code>https://github.com/&lt;org&gt;/Anthophila_Pollen.git</code>, гілка
 <code>main</code>) або <code>editions-folder</code> (тека / UNC); поле «редакції» — які публікувати (порожньо — усі);
 «адреса, з якої читають ПК» — адреса «сирих» файлів гілки: GitHub <code>https://raw.githubusercontent.com/&lt;org&gt;/&lt;repo&gt;/main</code>,
@@ -181,35 +183,32 @@ Forgejo: <i>write:repository</i>). Закритий репозиторій дл�
 репозиторій має бути доступний ПК без токена — публічний або на внутрішньому сервері, відкритому для мережі ПК.</li>
 <li>Збирання (поки є ціль редакцій) збирає пакети редакцій: кожен склад правил — один раз, кожен проходить контракт R01–R13;
 сторінка релізу показує таблицю редакцій і дає завантажити пакет кожної.</li>
-<li>Публікація в ціль: кожна редакція — тека <code>&lt;id&gt;/</code> (маніфест, підпис, пакет, bundle; підписані винятки) з
+<li>Публікація в ціль: кожна редакція — тека <code>&lt;id&gt;/</code> (маніфест, підпис, пакет, bundle; або підписані винятки) з
 <code>README.md</code>, у корені — <code>README.md</code> з таблицею редакцій і прикладом <code>updater.json</code>. У гілці — лише
 остання версія (один коміт без історії); історія — в Hive. Після запису Hive перевіряє кожну редакцію так, як ПК.</li>
 </ol>
 <p class="warn">Публічна ціль і приватний простір: редакції з даними організації (критичні правила — що шукає DLP; винятки —
 чому ПК довіряють без перевірки) публікуються лише після окремої позначки «Розумію…» на сторінці
 підтвердження (CLI: ввести <code>PUBLIC</code>); це записується в журнал. Опубліковане в інтернеті не забрати назад.</p>
-<p><b>ПК:</b> правила з дзеркала DocScanUpdater бере лише в режимі <code>"mode": "mirror"</code> (тоді потрібен і
-<code>mirror.url</code> для самої програми); <code>rules.mirror.url</code> і <code>lists.url</code> = <code>&lt;адреса&gt;/&lt;редакція&gt;</code>.
-Винятки (<code>lists.url</code>) працюють у будь-якому режимі — редакцію <code>lists</code> можна брати й з <code>mode: github</code>.
-Якщо з редакції прибрати винятки, на ПК лишаться вже встановлені (updater вважає, що вони більше не публікуються).</p>
+<p><b>ПК:</b> <code>rules.mirror.url</code> = <code>&lt;адреса&gt;/&lt;редакція з правилами&gt;</code>, <code>lists.url</code> =
+<code>&lt;адреса&gt;/lists</code>; обидва працюють у будь-якому режимі (DocScan 90c648d1+), тож <code>"mode": "github"</code> — програма з
+релізів DocScan. Ключ правил Anthophila_Pollen вбудований у DocScan; ключ свого Hive — у <code>extra_public_keys</code>.</p>
 </section>
 <section class="card" id="pcs"><h2>9. Налаштування ПК (DocScanUpdater)</h2>
 <p>Один раз на кожному ПК (інсталятор DocScan або політика) — <code>updater.json</code>:</p>
 <pre>{
-  "mode": "mirror",
-  "mirror": { "url": "\\\\server\\docscan\\program" },
+  "mode": "github",
   "extra_public_keys": ["ed25519:&lt;публічний ключ правил простору&gt;"],
-  "rules": { "mirror": { "url": "\\\\server\\docscan\\rules" } },
+  "rules": { "mirror": { "url": "\\\\server\\docscan\\full" } },
   "lists": {
     "url": "\\\\server\\docscan\\lists",
     "public_keys": ["ed25519:&lt;публічний ключ списків простору&gt;"],
     "check_every_hours": 24
   }
 }</pre>
-<p class="hint"><code>"mode": "mirror"</code> вимагає й <code>mirror.url</code> — дзеркало самої програми DocScan (як і без Hive);
-без нього DocScanUpdater не прийме конфігурацію. Правила беруться з <code>rules.mirror.url</code> — теки, куди публікує Hive.
-У режимах <code>github</code> / <code>marker</code> / <code>off</code> правила беруться з GitHub-релізів (<code>rules.github.repo</code>),
-тому для своїх пакетів потрібен саме <code>mirror</code> (або ціль <code>release</code> у вашому репозиторії).</p>
+<p class="hint"><code>"mode"</code> — лише звідки сама програма DocScan (<code>github</code> — релізи; <code>mirror</code> — дзеркало
+організації, тоді потрібен і <code>mirror.url</code>). Правила — з <code>rules.mirror.url</code> у будь-якому режимі (з DocScan 90c648d1;
+без нього — Anthophila_Pollen <code>full</code>), винятки — з <code>lists.url</code>.</p>
 <ul>
 <li>Публічні ключі — Огляд → SIGNING KEYS (або <a href="/keys">Ключі</a>). Новий ключ додайте на ПК <b>до</b> першої
 публікації ним.</li>

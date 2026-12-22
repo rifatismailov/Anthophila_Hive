@@ -53,6 +53,13 @@ func EditionsLists(ws workspace.Config, t workspace.Target, in ListsUpdate, cur 
 			return nil, fmt.Errorf("root file %q not allowed", n)
 		}
 	}
+	written := map[string][]byte{} // шлях -> вміст: списки, що публікуються зараз
+	for _, ed := range in.Editions {
+		for _, l := range ed.Lists {
+			written[ed.ID+"/"+l.File] = l.Data
+			written[ed.ID+"/"+l.File+".sig"] = l.Sig
+		}
+	}
 	res := &Result{}
 	var readBack func(p string) ([]byte, error)
 	switch t.Kind {
@@ -71,12 +78,14 @@ func EditionsLists(ws workspace.Config, t workspace.Target, in ListsUpdate, cur 
 				}
 			}
 		}
-		// чорний список старих версій DocScan — прибрати з усіх тек редакцій цілі (і тих, що без винятків)
+		// списки в інших теках (редакції з правилами від старого Hive) — прибрати: винятки лише в редакціях без правил
 		if ents, err := os.ReadDir(t.Path); err == nil {
 			for _, x := range ents {
 				if x.IsDir() && !strings.HasPrefix(x.Name(), ".") {
-					for _, n := range obsoleteLists {
-						os.Remove(filepath.Join(t.Path, x.Name(), n))
+					for _, n := range listFiles {
+						if _, ok := written[x.Name()+"/"+n]; !ok {
+							os.Remove(filepath.Join(t.Path, x.Name(), n))
+						}
 					}
 				}
 			}
@@ -115,18 +124,15 @@ func EditionsLists(ws workspace.Config, t workspace.Target, in ListsUpdate, cur 
 				files[n] = b
 			}
 		}
-		for n := range files { // чорний список старих версій DocScan — з усіх тек редакцій
-			for _, o := range obsoleteLists {
+		for n := range files { // списки в теках редакцій — лише ті, що публікуються зараз
+			for _, o := range listFiles {
 				if strings.HasSuffix(n, "/"+o) && strings.Count(n, "/") == 1 {
 					delete(files, n)
 				}
 			}
 		}
-		for _, ed := range in.Editions {
-			for _, l := range ed.Lists {
-				files[ed.ID+"/"+l.File] = l.Data
-				files[ed.ID+"/"+l.File+".sig"] = l.Sig
-			}
+		for n, b := range written {
+			files[n] = b
 		}
 		for n, b := range in.Root {
 			files[n] = b

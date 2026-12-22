@@ -299,8 +299,10 @@ func Lists(ws workspace.Config, t workspace.Target, signed []*lists.Signed, keys
 				return nil, err
 			}
 		}
-		for _, n := range obsoleteLists { // чорний список старих версій DocScan
-			os.Remove(filepath.Join(t.Path, n))
+		for _, n := range listFiles { // те, що не публікується зараз (чорний список старих версій DocScan)
+			if _, ok := files[n]; !ok {
+				os.Remove(filepath.Join(t.Path, n))
+			}
 		}
 		res.Location = t.Path
 		readBack = func(n string) ([]byte, error) { return os.ReadFile(filepath.Join(t.Path, n)) }

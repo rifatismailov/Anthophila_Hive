@@ -27,13 +27,13 @@
 | `-RulesKey ed25519:…` (можна кілька) | `extra_public_keys` — ключ, яким організація підписує свої пакети правил | лише руками; без нього ПК відкине пакет Hive |
 | `-RulesToken <токен>` | новий `rules.mirror.token`, див. нижче | токен у самій адресі: `https://pc:<токен>@…` |
 | `-CaCert <файл .crt / .cer>` | імпорт у `Cert:\LocalMachine\Root` (перевірити, що це сертифікат центру: `BasicConstraints CA=true`) | окремо: `Import-Certificate` або GPO |
-| `-Hive <https://сервер> -HiveToken <токен> [-HiveEdition nocrit-black] [-HiveTarget pcs]` (скорочення) | розгортається в `-UpdateMode mirror`, `-RulesMirror <Hive>/mirror/<target>/<edition>`, `-ListsUrl <Hive>/mirror/<target>/lists`, `-RulesToken` = `-ListsToken` = `-HiveToken`; програма — з GitHub (`-UpdateMirror` = `…/yara-docscan/releases/latest/download`), якщо не задано інше | 7 окремих полів |
+| `-Hive <https://сервер> -HiveToken <токен> [-HiveEdition nocrit] [-HiveTarget pcs]` (скорочення) | розгортається в `-UpdateMode mirror`, `-RulesMirror <Hive>/mirror/<target>/<edition>`, `-ListsUrl <Hive>/mirror/<target>/lists`, `-RulesToken` = `-ListsToken` = `-HiveToken`; програма — з GitHub (`-UpdateMirror` = `…/yara-docscan/releases/latest/download`), якщо не задано інше | 7 окремих полів |
 
 Підсумковий виклик на ПК:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File DocScan-Install.ps1 -Rules $r `
-  -Hive https://<hive-ip> -HiveToken <токен> -HiveEdition nocrit-black `
+  -Hive https://<hive-ip> -HiveToken <токен> -HiveEdition nocrit `
   -RulesKey ed25519:<ключ правил> -ListsKey ed25519:<ключ списків> -CaCert hive-ca.crt
 ```
 

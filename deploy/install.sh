@@ -276,9 +276,9 @@ Anthophila Hive — $COMPANY ($(date -u +%Y-%m-%dT%H:%MZ))
   ключ центру             $CA_DIR/ca.key        (нікому; потрібен для нового сертифіката сервера)
 
 ПК (DocScan -> Оновлення)
-  програма: дзеркало      https://github.com/rifatismailov/yara-docscan/releases/latest/download
-  правила: дзеркало       https://pc:$MIRROR_TOKEN@${URL#https://}/mirror/pcs/nocrit-black
-                          (токен — пароль в адресі; з критичними правилами — /full замість /nocrit-black)
+  програма               з релізів GitHub (mode github)
+  правила: дзеркало       https://pc:$MIRROR_TOKEN@${URL#https://}/mirror/pcs/nocrit
+                          (токен — пароль в адресі; з критичними правилами — /full замість /nocrit)
   винятки: дзеркало       $URL/mirror/pcs/lists
   винятки: токен          $MIRROR_TOKEN
   ключ організації        $RULES_PUB      (Правила -> «Ключі організації»; updater.json extra_public_keys)
