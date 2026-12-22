@@ -21,8 +21,7 @@ type vendorData struct {
 	Report    string
 	Update    *hive.VendorUpdate
 	Changes   map[string]int
-	Tree      *workspace.Source // джерело-дерево (git) — ще не перенесене в простір
-	Base      []string          // файли бази DocScan у просторі
+	Base      []string // файли бази DocScan у просторі
 	Forge     []forge.Release
 	ForgePin  string
 	NoSources bool
@@ -35,7 +34,7 @@ func (s *Server) vendorRoutes() map[string]func(http.ResponseWriter, *http.Reque
 	return map[string]func(http.ResponseWriter, *http.Request){
 		"/vendor": s.vendorPage, "/vendor/import": s.vendorImport, "/vendor/update": s.vendorUpdate,
 		"/vendor/pin": s.vendorPin, "/vendor/regenerate": s.vendorRegenerate, "/vendor/history": s.vendorHistory,
-		"/vendor/fetch": s.vendorFetch, "/vendor/base": s.vendorBase, "/ws/export": s.wsExport, "/ws/import": s.wsImport,
+		"/vendor/fetch": s.vendorFetch, "/ws/export": s.wsExport, "/ws/import": s.wsImport,
 		"/critical/source": s.criticalSource, "/critical/sync": s.criticalSync,
 	}
 }
@@ -55,11 +54,6 @@ func (s *Server) vendorPage(w http.ResponseWriter, r *http.Request) {
 	d.Files = len(sel)
 	srcs, _ := ws.Sources()
 	d.NoSources = len(srcs) == 0
-	for i := range srcs {
-		if srcs[i].Role == "rules-tree" && !hive.IsBase(srcs[i]) {
-			d.Tree = &srcs[i]
-		}
-	}
 	d.Base = hive.BaseFiles(ws)
 	d.Critical, d.CritFiles = ws.Cfg.CriticalSource, ws.CriticalFiles()
 	for _, e := range s.app.Keys.List() {
@@ -78,20 +72,6 @@ func (s *Server) vendorPage(w http.ResponseWriter, r *http.Request) {
 		d.Report = d.Report[:200000] + "\n… (повний звіт — vendor/report.md у git простору)"
 	}
 	s.render(w, r, "vendor", "Правила джерел", d)
-}
-
-// vendorBase — перенести базу DocScan у простір і прибрати джерело-дерево.
-func (s *Server) vendorBase(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	moved, err := s.app.MigrateBase(ws, who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/vendor", fmt.Sprintf("базу перенесено в простір (%s); джерело прибрано — далі лише вендорні правила", strings.Join(moved, ", ")))
 }
 
 func (s *Server) vendorImport(w http.ResponseWriter, r *http.Request) {
@@ -267,10 +247,14 @@ func (s *Server) wsImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tmp.Close()
-	n, b, err := s.app.ImportWS(ws, tmp.Name(), who(r))
+	n, b, skipped, err := s.app.ImportWS(ws, tmp.Name(), who(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/vendor", fmt.Sprintf("імпортовано: %d файлів простору, %d тестових файлів. Далі: «Завантажити джерела», ключі й цілі.", n, b))
+	msg := fmt.Sprintf("імпортовано: %d файлів простору, %d тестових файлів. Далі: «Завантажити джерела», ключі й цілі.", n, b)
+	if len(skipped) > 0 {
+		msg += " Не перенесено (Hive цього більше не має): " + strings.Join(skipped, "; ")
+	}
+	s.back(w, r, "/vendor", msg)
 }

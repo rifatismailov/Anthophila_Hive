@@ -534,8 +534,7 @@ const PolicyFile = "docscan-policy.yar"
 
 // ---------------------------------------------------------------- винятки
 
-// Lists — робоча копія винятків (whitelist.json) і зауваження. Чорного списку DocScan більше не має (v1.0.11):
-// blacklist.json старих просторів не читається і не публікується.
+// Lists — робоча копія винятків (whitelist.json) і зауваження.
 func (a *App) Lists(w *workspace.WS) (white *orglists.List, warns []lists.Warning, err error) {
 	if white, err = lists.Load(filepath.Join(w.Dir, "lists"), "white"); err != nil {
 		return nil, nil, err
@@ -562,7 +561,7 @@ func (a *App) SignList(w *workspace.WS, published int64) (*lists.Signed, error) 
 	if err != nil {
 		return nil, err
 	}
-	return lists.SignMax(white, "white", seed, w.Cfg.ListsKey.Public, published, time.Now(), lists.MaxSize)
+	return lists.Sign(white, "white", seed, w.Cfg.ListsKey.Public, published, time.Now())
 }
 
 // PublishLists — підписати й опублікувати винятки (окремо від правил): ціль списків — whitelist.json; ціль

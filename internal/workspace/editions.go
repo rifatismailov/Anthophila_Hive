@@ -13,8 +13,6 @@ type Edition struct {
 	Rules       bool   `yaml:"rules"`    // пакет правил (правила виявлення джерел завжди, якщо Rules)
 	Critical    bool   `yaml:"critical"` // правила критичної інформації (critical/)
 	White       bool   `yaml:"white"`    // винятки (whitelist.json)
-	// Black — застаріле (чорного списку в DocScan більше немає): читається зі старих hive.yaml і ігнорується.
-	Black bool `yaml:"black,omitempty"`
 	// NoPolicy — без docscan-policy.yar (лише вендорні правила; docscan-index.yar підключає тільки file-index.yar)
 	NoPolicy bool `yaml:"no_policy,omitempty"`
 }
@@ -92,10 +90,10 @@ func DefaultEditions() []Edition {
 // називають, публікують замість них ці (ПК треба перевести на нову адресу).
 var legacyEditions = map[string]string{"full-black": "full", "nocrit-black": "nocrit"}
 
-// normalizeEditions — старий hive.yaml: винятки в редакції з правилами не публікуються (лише в редакції без правил),
+// NormalizeEditions — старий hive.yaml (або архів простору): винятки в редакції з правилами не публікуються (лише в редакції без правил),
 // редакція з тим самим складом, що й попередня, — не публікується; цілі, що називають прибрану редакцію, беруть ту,
 // що лишилась. Що змінено — у попередженнях.
-func (c *Config) normalizeEditions() (warnings []string) {
+func (c *Config) NormalizeEditions() (warnings []string) {
 	alias := map[string]string{}
 	for k, v := range legacyEditions {
 		alias[k] = v
@@ -211,7 +209,7 @@ func (c Config) TargetEditions(t Target) ([]Edition, error) {
 	}
 	var out []Edition
 	for _, id := range t.Editions {
-		if id == "-" { // старий hive.yaml: жодної з редакцій цілі більше немає (normalizeEditions)
+		if id == "-" { // старий hive.yaml: жодної з редакцій цілі більше немає (NormalizeEditions)
 			continue
 		}
 		e, err := c.Edition(id)

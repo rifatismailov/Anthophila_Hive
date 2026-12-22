@@ -22,7 +22,6 @@ type EditionLists struct {
 type ListsUpdate struct {
 	Workspace string
 	ListsKey  string
-	MaxBytes  int64
 	Editions  []EditionLists
 	Root      map[string][]byte
 	Message   string
@@ -179,7 +178,7 @@ func EditionsLists(ws workspace.Config, t workspace.Target, in ListsUpdate, cur 
 			if err != nil {
 				return res, err
 			}
-			if _, _, err := lists.VerifySignedMax(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind], lists.Limit(in.MaxBytes)); err != nil {
+			if _, _, err := lists.VerifySigned(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind]); err != nil {
 				return res, fmt.Errorf("edition %s: published %s does not pass the updater check: %w", ed.ID, l.File, err)
 			}
 		}

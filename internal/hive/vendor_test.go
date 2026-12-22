@@ -173,12 +173,30 @@ func TestVendorGeneratorFlow(t *testing.T) {
 	if kept != n[1] {
 		t.Fatalf("package has %d vendor rules, the report says kept %d", kept, n[1])
 	}
-	moved, err := a.MigrateBase(w, "t")
+	// база в просторі (як у шаблоні нових просторів): base/docscan-policy.yar + джерело kind: workspace
+	srcTree := t.TempDir()
+	if err := a.Cache.Extract(mustSource(t, w, "rules"), srcTree); err != nil {
+		t.Fatal(err)
+	}
+	pb, err := os.ReadFile(filepath.Join(srcTree, PolicyFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(moved, ",") != "docscan-policy.yar" {
-		t.Fatalf("moved %v", moved)
+	os.MkdirAll(filepath.Join(w.Dir, BaseDir), 0o755)
+	os.WriteFile(filepath.Join(w.Dir, BaseDir, PolicyFile), pb, 0o644)
+	os.Remove(filepath.Join(w.Dir, "sources", "rules.yaml"))
+	w.SaveSource(workspace.Source{ID: BaseID, Kind: "workspace", Role: "rules-tree"})
+	dec, _ := w.Decisions()
+	for i := range dec {
+		dec[i].Source = BaseID
+	}
+	w.SaveDecisions(dec)
+	if _, err := w.Commit("base in the workspace", "t"); err != nil {
+		t.Fatal(err)
+	}
+	a.DB.ReplaceRules("pub", "rules", nil)
+	if err := a.Reindex(w); err != nil {
+		t.Fatal(err)
 	}
 	after := packageFiles(t, a, w)
 	if len(after) != len(before) {
@@ -204,9 +222,6 @@ func TestVendorGeneratorFlow(t *testing.T) {
 	}
 	if err := a.Pin(w, BaseID, "HEAD", "t"); err == nil {
 		t.Fatal("pinned the base")
-	}
-	if _, err := a.MigrateBase(w, "t"); err == nil {
-		t.Fatal("moved twice")
 	}
 	// policy — base/docscan-policy.yar простору (змінюється разом з модулем docscan), іде в пакет
 	pol := "import \"docscan\"\nrule DS_P { meta: severity = \"HIGH\" condition: false }\nrule DS_Q { meta: severity = \"MEDIUM\" condition: false }\n"
@@ -245,4 +260,16 @@ func packageFiles(t *testing.T, a *App, w *workspace.WS) map[string][]byte {
 		t.Fatal(err)
 	}
 	return files
+}
+
+func mustSource(t *testing.T, w *workspace.WS, id string) workspace.Source {
+	t.Helper()
+	srcs, _ := w.Sources()
+	for _, s := range srcs {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("no source %s", id)
+	return workspace.Source{}
 }

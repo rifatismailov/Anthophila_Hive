@@ -315,7 +315,7 @@ func sandboxed(writable, bin string, args []string) (string, []string, error) {
 		a = append(a, "--unshare-all", "--new-session", "--die-with-parent", "--clearenv", "--cap-drop", "ALL", bin)
 		return "bwrap", append(a, args...), nil
 	}
-	return "", nil, fmt.Errorf("no OS sandbox (sandbox-exec / bwrap) to run yara over the lab sets")
+	return "", nil, fmt.Errorf("no OS sandbox (sandbox-exec / bwrap) to run yara isolated")
 }
 
 // CompileYarc — docscan-index.yar теки dir у .yarc out (зовнішні змінні DocScan) і попередження yarac (без -w:

@@ -350,7 +350,7 @@ func Editions(ws workspace.Config, t workspace.Target, in EditionsInput, cur map
 			if err != nil {
 				return res, err
 			}
-			if _, _, err := lists.VerifySignedMax(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind], lists.MaxSize); err != nil {
+			if _, _, err := lists.VerifySigned(data, sig, l.Kind, []string{in.ListsKey}, cur[ed.ID].Serials[l.Kind]); err != nil {
 				return res, fmt.Errorf("edition %s: published %s does not pass the updater check: %w", ed.ID, l.File, err)
 			}
 		}

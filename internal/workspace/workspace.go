@@ -73,9 +73,6 @@ type Config struct {
 	ListsKey     Key      `yaml:"lists_key"`
 	VersionFloor string   `yaml:"version_floor,omitempty"` // остання офіційна версія на ПК: перша своя має бути більшою
 	Targets      []Target `yaml:"targets,omitempty"`
-	// LegacyLab — розділ lab: старих просторів (Лабораторію з Hive прибрано): читається, щоб hive.yaml відкривався,
-	// і зникає з файлу при наступному збереженні.
-	LegacyLab map[string]any `yaml:"lab,omitempty"`
 	// FourEyes — публікує не той, хто зібрав реліз; у публічну ціль — лише після схвалення рецензентом (не тим, хто
 	// зібрав). Для сервера організації — увімкнено.
 	FourEyes bool `yaml:"four_eyes,omitempty"`
@@ -83,9 +80,6 @@ type Config struct {
 	Editions []Edition `yaml:"editions,omitempty"`
 	// CriticalSource — критичні правила з приватного git-репозиторію (docscan-critical) за токеном; nil — ручний імпорт.
 	CriticalSource *CriticalSource `yaml:"critical_source,omitempty"`
-	// LegacyFeeds — розділ feeds: старих просторів (стрічки й чорний список з Hive прибрано, DocScan v1.0.11 його не
-	// має): читається, щоб hive.yaml відкривався, і зникає з файлу при наступному збереженні.
-	LegacyFeeds map[string]any `yaml:"feeds,omitempty"`
 }
 
 // Source — sources/<id>.yaml. MVP-a: лише kind=git, role=rules-tree (готове дерево правил як yara-docscan-rules).
@@ -179,11 +173,7 @@ func Open(dir string) (*WS, error) {
 	if own, _ := filepath.Glob(filepath.Join(dir, "rules", "org", "*.yar")); len(own) > 0 {
 		w.Warnings = append(w.Warnings, fmt.Sprintf("rules/org: %d файл(ів) власних правил виявлення — Hive їх більше не збирає (лише публічні правила джерел і критичні правила організації); файли лишаються в історії git простору", len(own)))
 	}
-	w.Cfg.LegacyLab, w.Cfg.LegacyFeeds = nil, nil
-	for i := range w.Cfg.Editions {
-		w.Cfg.Editions[i].Black = false
-	}
-	w.Warnings = append(w.Warnings, w.Cfg.normalizeEditions()...)
+	w.Warnings = append(w.Warnings, w.Cfg.NormalizeEditions()...)
 	if len(w.Cfg.Editions) > 0 { // id редакції — ім'я теки на цілі: без "../" навіть у правленому вручну hive.yaml
 		if err := CheckEditions(w.Cfg.Editions); err != nil {
 			return nil, fmt.Errorf("hive.yaml: %w", err)

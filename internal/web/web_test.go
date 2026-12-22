@@ -840,7 +840,7 @@ func TestWorkspaceTransfer(t *testing.T) {
 	gz.Close()
 	p := filepath.Join(d, "bad.tar.gz")
 	os.WriteFile(p, bad.Bytes(), 0o600)
-	if _, _, err := s.app.ImportWS(ws, p, "t"); err == nil {
+	if _, _, _, err := s.app.ImportWS(ws, p, "t"); err == nil {
 		t.Fatal("path traversal accepted")
 	}
 }

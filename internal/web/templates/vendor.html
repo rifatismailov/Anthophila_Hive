@@ -1,13 +1,6 @@
 {{define "vendor"}}{{template "head" .}}
 {{$p := .}}{{with .Data}}
 <h1>Правила джерел</h1>
-{{with .Tree}}{{if $.Data.Cfg}}<section class="card gate-yellow"><h2>Прибрати {{.ID}}</h2>
-<p><code>{{.ID}}</code> ({{.URL}}) дублює вендорні правила: їх Hive генерує сам з джерел нижче. З <code>{{.ID}}</code> потрібна лише
-<code>docscan-policy.yar</code> (policy модуля docscan); точку входу <code>docscan-index.yar</code> Hive генерує, старих <code>docscan.yar</code> і
-<code>maldoc/vba_plaintext.yar</code> у пакетах більше немає. Кнопка переносить policy в простір (тека <code>base/</code>, з історією в git) і прибирає
-джерело. Рішення по правилах лишаються.</p>
-{{if $p.Can.admin}}<form method="post" action="/vendor/base">{{template "hidden" $p}}<button class="primary">Перенести базу й прибрати {{.ID}}</button></form>{{end}}
-</section>{{end}}{{end}}
 {{if .Cfg}}
 <p class="hint">Пакет = policy DocScan + правила з вендорних джерел (закріплені коміти; {{.Files}} файлів у vendor/selection.txt): кожне правило береться або
 відкидається з причиною (платформа, старість, ліцензія, список DROP у vendor/config.yaml). Критичні правила — нижче.</p>

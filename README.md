@@ -55,9 +55,10 @@ Forgejo (з комітом дерева правил, як `yara-docscan-rules`)
 публікацію, сховище ключів (зашифроване паролем, розблоковується людиною на час дії), HTTPS, резервна копія.
 Розгортання — [docs/DEPLOY.md](docs/DEPLOY.md).
 
-Далі — етап 4: свій набір поверх підписаного публічного (Anthophila / DocScan), чужі списки з перевіркою підпису;
-етап 5 — профілювання повільних правил. Лабораторію з Hive прибрано: правила перевіряються на тестовому ПК з
-DocScan, у Hive лишилися тести збирання (тестові файли правил) і контракт R01–R13.
+Принцип правил: лише готові публічні правила (кураторство: закріплені коміти, рішення з причинами, індикатори
+`docscan_info`); власних правил виявлення Hive не пише. Правила критичної інформації пише сама організація (свій
+репозиторій, тести `tests/match` / `tests/no-match`). Правила перевіряються на тестовому ПК з DocScan; у Hive —
+тести критичних правил і контракт R01–R13.
 
 ## На сервері організації
 
@@ -75,12 +76,13 @@ go build -o bin/hive ./cmd/hive
 export HIVE_YARA=~/yara/yara HIVE_YARAC=~/yara/yarac       # DocScan, не Homebrew
 # дані Hive: ~/.anthophila-hive (або HIVE_DATA) — поза git: там зразки й документи
 
-bin/hive init --name org-example --floor v1.0.0             # floor — офіційна версія, що вже стоїть на ПК
+bin/hive init --name org-example --floor v1.0.0             # шаблон: база DocScan (policy), вендорні джерела, рішення
 bin/hive key new --kind rules --ref keychain:anthophila-hive/org-example-rules
 bin/hive key new --kind lists --ref keychain:anthophila-hive/org-example-lists
-bin/hive source add --id docscan-rules --url https://github.com/rifatismailov/yara-docscan-rules.git --ref main
-bin/hive import critical --repo ~/docscan-critical          # critical/*.yar + tests/ (документи — у сховище)
-bin/hive import list --kind white --file whitelist.json
+bin/hive vendor fetch                                       # вендорні джерела на закріплених комітах
+bin/hive critical source --url https://git.example/org/docscan-critical.git --token hive:crit-read
+                                                            # або: bin/hive import critical --repo ~/docscan-critical
+bin/hive import list --file whitelist.json                  # винятки: лише sha256
 bin/hive target add --id share --kind folder --path '\\server\docscan\rules'
 bin/hive target add --id lists --kind lists-folder --path '\\server\docscan\lists'
 
@@ -96,10 +98,7 @@ bin/hive serve                                              # http://127.0.0.1:8
 ### Вендорні правила (генератор)
 
 ```sh
-bin/hive vendor import --script ~/yara-docscan-rules/tools/build_vendor_rules.py \
-     --selection ~/yara-docscan-rules/tools/vendor-selection.txt --from ~/yara/docscan-project/vendor-sources
 bin/hive vendor update --source signature-base --ref HEAD     # різниця по правилах, вплив на набір; потім закріпити
-bin/hive vendor history --import --repo ~/yara --path docscan-project/rules/tools/vendor-report.md
 bin/hive vendor history --rule INDICATOR_OLE_RemoteTemplate    # статус правила в кожній версії звіту
 bin/hive target add --id gh --kind release --forge github --project <owner>/<repo> --public \
      --commit-tree --repo https://github.com/<owner>/<repo>.git --branch main --token keychain:anthophila-hive/gh
@@ -130,11 +129,11 @@ bin/hive dupes drop-in --pattern general/yara-rules-core.yar  # показує �
 
 ## Винятки і YARA-Forge
 
-DocScan v1.0.11 бере з дзеркала лише **винятки** (`whitelist.json` + `.sig`, підписані ключем списків): файл, що
-підпадає під виняток, не перевіряється; усе інше перевіряють правила YARA. Чорного списку, стрічок abuse.ch / CIRCL
-і перевірки за хешами більше немає ні в DocScan, ні в Hive. Старі розділи `feeds:` / `lab:` у `hive.yaml` і
-`blacklist.json` в архівах переносу читаються й відкидаються; при публікації винятків старий `blacklist.json` з цілі
-прибирається.
+DocScan бере з дзеркала лише **винятки** (`whitelist.json` + `.sig`, підписані ключем списків, окремим каналом
+`lists.url`): файл з таким **sha256** не перевіряється; усе інше перевіряють правила YARA. Винятків за шляхом чи
+ціллю ярлика, чорного списку і стрічок більше немає. Старий простір відкривається: те, чого Hive більше не має
+(розділи `hive.yaml`, `rules/org`, частини архівів переносу), показується попередженням і зникає при наступному
+збереженні.
 
 Hive щодня (після 03:00 UTC) перевіряє останній реліз YARA-Forge і зберігає його у своєму дзеркалі — як вхід для
 вендорних правил (`hive forge check`, `hive forge list`).

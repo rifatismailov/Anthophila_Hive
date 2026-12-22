@@ -22,20 +22,15 @@ import (
 // (policy), вендори (налаштування генератора, вибір, звіт), рішення, критичні правила, винятки, тести (з
 // файлами зі сховища), редакції.
 // НЕ переносяться: ключі та секрети (на новому сервері — свої), цілі публікації (шляхи й токени того сервера),
-// історія релізів (новий сервер починає з version_floor). Архіви старих версій (зі стрічками, лабораторією і
-// чорним списком) імпортуються: ці частини пропускаються.
+// історія релізів (новий сервер починає з version_floor). Архіви старих версій імпортуються: те, чого Hive більше
+// не переносить (стрічки, лабораторія, чорний список, власні правила rules/org), пропускається і записується в журнал.
 // Архів містить дані організації (адреси шар у білому списку, критичні правила, тестові документи): передавати
 // напряму (scp), не через git.
 
 var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // transferFiles — що з теки простору йде в архів.
-var transferFiles = []string{"base/", "critical/", "rules/", "lists/whitelist.json", "vendor/", "sources/", "decisions.yaml", "tests.yaml"}
-
-// obsoleteTransfer — частини архівів старих версій, яких Hive більше не має: пропускаються під час імпорту.
-func obsoleteTransfer(name string) bool {
-	return strings.HasPrefix(name, "feeds/") || name == "ws/lab/accepted.yaml" || name == "ws/lists/blacklist.json"
-}
+var transferFiles = []string{"base/", "critical/", "lists/whitelist.json", "vendor/", "sources/", "decisions.yaml", "tests.yaml"}
 
 // transferConfig — частина hive.yaml, що переноситься.
 type transferConfig struct {
@@ -146,15 +141,15 @@ func (a *App) ExportWS(w *workspace.WS, out string) (files, blobs int, err error
 
 // ImportWS — архів ExportWS у наявний простір (зазвичай щойно створений): файли простору замінюються, файли
 // сховища перевіряються за sha256, редакції / стрічки / пороги лабораторії — з архіву. Один коміт.
-func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, err error) {
+func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, skipped []string, err error) {
 	f, err := os.Open(from)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
 	}
 	defer f.Close()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
-		return 0, 0, fmt.Errorf("%s: not a Hive workspace archive: %w", from, err)
+		return 0, 0, nil, fmt.Errorf("%s: not a Hive workspace archive: %w", from, err)
 	}
 	tr := tar.NewReader(gz)
 	const maxFile, maxTotal = 256 << 20, 8 << 30
@@ -166,92 +161,97 @@ func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, err
 			break
 		}
 		if err != nil {
-			return files, blobs, err
+			return files, blobs, skipped, err
 		}
 		if h.Typeflag != tar.TypeReg {
 			continue
 		}
 		if h.Size > maxFile || total+h.Size > maxTotal {
-			return files, blobs, fmt.Errorf("%s: too large", h.Name)
+			return files, blobs, skipped, fmt.Errorf("%s: too large", h.Name)
 		}
 		total += h.Size
 		switch {
 		case h.Name == "transfer.yaml":
 			b, err := io.ReadAll(io.LimitReader(tr, maxFile))
 			if err != nil {
-				return files, blobs, err
+				return files, blobs, skipped, err
 			}
 			tc = &transferConfig{}
 			if err := yaml.Unmarshal(b, tc); err != nil {
-				return files, blobs, fmt.Errorf("transfer.yaml: %w", err)
+				return files, blobs, skipped, fmt.Errorf("transfer.yaml: %w", err)
 			}
-		case obsoleteTransfer(h.Name):
-			// стрічки, лабораторія, чорний список старих версій — пропустити
 		case strings.HasPrefix(h.Name, "blobs/"):
 			want := strings.TrimPrefix(h.Name, "blobs/")
 			if len(want) != 64 || strings.Trim(want, "0123456789abcdef") != "" {
-				return files, blobs, fmt.Errorf("%s: not a sha256 name", h.Name)
+				return files, blobs, skipped, fmt.Errorf("%s: not a sha256 name", h.Name)
 			}
 			got, _, err := a.Blobs.Put(io.LimitReader(tr, maxFile))
 			if err != nil {
-				return files, blobs, err
+				return files, blobs, skipped, err
 			}
 			if got != want {
-				return files, blobs, fmt.Errorf("%s: the content has sha256 %s", h.Name, got)
+				return files, blobs, skipped, fmt.Errorf("%s: the content has sha256 %s", h.Name, got)
 			}
 			blobs++
 		case strings.HasPrefix(h.Name, "ws/"):
 			rel := strings.TrimPrefix(h.Name, "ws/")
-			if !transferable(rel) || path.Clean(rel) != rel {
-				return files, blobs, fmt.Errorf("%s: not a workspace file Hive transfers", h.Name)
+			if path.Clean(rel) != rel || strings.HasPrefix(rel, "../") || path.IsAbs(rel) {
+				return files, blobs, skipped, fmt.Errorf("%s: a path outside the workspace", h.Name)
+			}
+			if !transferable(rel) { // старі версії: чого Hive більше не переносить
+				skipped = append(skipped, h.Name)
+				continue
 			}
 			dst := filepath.Join(w.Dir, filepath.FromSlash(rel))
 			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return files, blobs, err
+				return files, blobs, skipped, err
 			}
 			b, err := io.ReadAll(io.LimitReader(tr, maxFile))
 			if err != nil {
-				return files, blobs, err
+				return files, blobs, skipped, err
 			}
 			if err := os.WriteFile(dst, b, 0o644); err != nil {
-				return files, blobs, err
+				return files, blobs, skipped, err
 			}
 			files++
 		default:
-			return files, blobs, fmt.Errorf("%s: unexpected entry in the archive", h.Name)
+			if strings.Contains(h.Name, "..") || path.IsAbs(h.Name) {
+				return files, blobs, skipped, fmt.Errorf("%s: unexpected entry in the archive", h.Name)
+			}
+			skipped = append(skipped, h.Name) // напр. feeds/ старих версій
 		}
 	}
 	if tc == nil {
-		return files, blobs, fmt.Errorf("%s: no transfer.yaml - not made by hive ws export", from)
+		return files, blobs, skipped, fmt.Errorf("%s: no transfer.yaml - not made by hive ws export", from)
 	}
-	var eds []workspace.Edition // чорний список старих редакцій відкидається (як і під час відкриття простору)
-	for _, e := range tc.Editions {
-		e.Black = false
-		if e.Rules || e.White {
-			eds = append(eds, e)
+	if len(tc.Editions) > 0 { // старі редакції — як під час відкриття старого hive.yaml
+		c := workspace.Config{Editions: tc.Editions}
+		for _, x := range c.NormalizeEditions() {
+			skipped = append(skipped, x)
 		}
-	}
-	tc.Editions = eds
-	if len(tc.Editions) > 0 {
-		if err := workspace.CheckEditions(tc.Editions); err != nil {
-			return files, blobs, err
+		if err := workspace.CheckEditions(c.Editions); err != nil {
+			return files, blobs, skipped, err
 		}
-		w.Cfg.Editions = tc.Editions
+		w.Cfg.Editions = c.Editions
 	}
 	if err := w.SaveConfig(); err != nil {
-		return files, blobs, err
+		return files, blobs, skipped, err
 	}
 	if _, err := w.Commit(fmt.Sprintf("import from workspace %s (%d files, %d test files)", tc.From, files, blobs), who); err != nil {
-		return files, blobs, err
+		return files, blobs, skipped, err
 	}
 	// перевірка: простір відкривається і читається
 	if _, err := workspace.Open(w.Dir); err != nil {
-		return files, blobs, fmt.Errorf("after the import: %w", err)
+		return files, blobs, skipped, fmt.Errorf("after the import: %w", err)
 	}
-	a.DB.Audit(w.Cfg.Name, who, "import", fmt.Sprintf("workspace %s: %d files, %d test files", tc.From, files, blobs))
+	msg := fmt.Sprintf("workspace %s: %d files, %d test files", tc.From, files, blobs)
+	if len(skipped) > 0 {
+		msg += "; not imported (Hive no longer has it): " + strings.Join(skipped, ", ")
+	}
+	a.DB.Audit(w.Cfg.Name, who, "import", msg)
 	// критичні правила — одразу в бібліотеку (вендорні — після «Завантажити джерела» / регенерації)
 	if err := a.ReindexCritical(w); err != nil {
-		return files, blobs, err
+		return files, blobs, skipped, err
 	}
-	return files, blobs, nil
+	return files, blobs, skipped, nil
 }

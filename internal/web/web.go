@@ -179,7 +179,7 @@ var postRole = map[string]auth.Role{
 	"/sources/add": auth.Admin, "/sources/pin": auth.Editor, "/import/critical": auth.Admin, "/import/list": auth.Editor,
 	"/build": auth.Editor, "/dupes/keep": auth.Editor, "/dupes/drop-in": auth.Editor,
 	"/vendor/update": auth.Editor, "/vendor/pin": auth.Editor, "/vendor/regenerate": auth.Editor, "/vendor/import": auth.Admin,
-	"/vendor/history": auth.Admin, "/vendor/fetch": auth.Admin, "/vendor/base": auth.Admin, "/ws/export": auth.Admin, "/ws/import": auth.Admin, "/critical/source": auth.Admin, "/critical/sync": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Admin,
+	"/vendor/history": auth.Admin, "/vendor/fetch": auth.Admin, "/ws/export": auth.Admin, "/ws/import": auth.Admin, "/critical/source": auth.Admin, "/critical/sync": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Admin,
 	"/approve": auth.Reviewer,
 	"/publish": auth.Publisher, "/lists/publish": auth.Publisher, "/editions/save": auth.Admin,
 	"/forge/check": auth.Editor,

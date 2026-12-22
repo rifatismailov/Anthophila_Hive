@@ -241,7 +241,7 @@ func (d *DB) Release(ws, version string) (*Release, error) {
 
 // Publication — запис публікації.
 type Publication struct {
-	WS, What, Version, Target string // what: rules | whitelist | blacklist; version: vX.Y.Z або serial
+	WS, What, Version, Target string // what: rules | whitelist; version: vX.Y.Z або serial
 	At                        time.Time
 	By, Location, Result      string
 }
