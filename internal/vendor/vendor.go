@@ -10,11 +10,14 @@
 package vendor
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Source — вендорне джерело: git-репозиторій на коміті або zip-реліз ("release:<тег>").
@@ -35,6 +38,43 @@ type Drop struct {
 	Reason string `yaml:"reason" json:"reason"`
 }
 
+// InfoRule — правило-індикатор (тег docscan_info: показується, вердикт не підвищує) і чому. У config.yaml — або
+// назва, або {rule, reason}; причина йде у vendor-report.md.
+type InfoRule struct {
+	Rule   string `yaml:"rule" json:"rule"`
+	Reason string `yaml:"reason,omitempty" json:"reason,omitempty"`
+}
+
+// UnmarshalYAML — назва або {rule, reason}.
+func (r *InfoRule) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		r.Rule, r.Reason = n.Value, ""
+		return nil
+	}
+	type plain InfoRule
+	return n.Decode((*plain)(r))
+}
+
+// MarshalYAML — без причини — просто назва.
+func (r InfoRule) MarshalYAML() (any, error) {
+	if r.Reason == "" {
+		return r.Rule, nil
+	}
+	type plain InfoRule
+	return plain(r), nil
+}
+
+// UnmarshalJSON — назва (імпорт з build_vendor_rules.py) або {rule, reason}.
+func (r *InfoRule) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		r.Rule, r.Reason = s, ""
+		return nil
+	}
+	type plain InfoRule
+	return json.Unmarshal(b, (*plain)(r))
+}
+
 // Rename — перейменування при конфлікті назв: (шлях у джерелі, назва) -> нова назва.
 type Rename struct {
 	File string `yaml:"file" json:"file"`
@@ -51,7 +91,7 @@ type Config struct {
 	Rename       []Rename          `yaml:"rename,omitempty" json:"rename"`
 	OldYear      int               `yaml:"old_year" json:"old_year"`
 	MinDocScan   string            `yaml:"min_docscan,omitempty" json:"min_docscan,omitempty"` // мінімальна версія DocScan (у vendor-report.md)
-	Info         []string          `yaml:"info" json:"info"`
+	Info         []InfoRule        `yaml:"info" json:"info"`
 	InfoTag      string            `yaml:"info_tag" json:"info_tag"`
 	DocTag       string            `yaml:"doc_tag" json:"doc_tag"`
 	// порядок ліцензійних файлів (джерело, ім'я файлу) — як у генераторі

@@ -167,9 +167,9 @@ func Build(c *Config, sel []Selection, in Inputs, out string, tools yaraexec.Too
 	for _, r := range c.Rename {
 		renameBy[r.File+"\x00"+r.Rule] = r.To
 	}
-	info := map[string]bool{}
+	info := map[string]string{} // назва -> причина
 	for _, x := range c.Info {
-		info[x] = true
+		info[x.Rule] = x.Reason
 	}
 	srcInfo := map[string]*regexp.Regexp{}
 	for k, v := range c.SourceInfo {
@@ -226,11 +226,15 @@ func Build(c *Config, sel []Selection, in Inputs, out string, tools yaraexec.Too
 			if x, ok := srcInfo[s.Source]; ok && x.MatchString(r.head()) {
 				isSrcInfo = true
 			}
-			if info[name] || isSrcInfo {
+			reason, isInfo := info[name]
+			if isInfo || isSrcInfo {
 				t = addTag(t, r.hoff, c.InfoTag)
 				suf := ""
-				if isSrcInfo {
+				switch {
+				case isSrcInfo:
 					suf = " (source: informational)"
+				case reason != "":
+					suf = " (" + reason + ")"
 				}
 				rep.Info = append(rep.Info, fmt.Sprintf("%s/%s: %s%s", s.Source, s.Path, name, suf))
 			} else if strings.HasPrefix(s.OutDir, "maldoc") && !r.private {

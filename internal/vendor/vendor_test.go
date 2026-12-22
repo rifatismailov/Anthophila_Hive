@@ -1,8 +1,11 @@
 package vendor
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestDecodeReplaceLikePython(t *testing.T) {
@@ -68,5 +71,25 @@ func TestShowPin(t *testing.T) {
 	}
 	if got := ShowPin("release:20261108"); got != "release:20261108" {
 		t.Fatal(got)
+	}
+}
+
+func TestInfoRuleForms(t *testing.T) {
+	var c struct {
+		Info []InfoRule `yaml:"info"`
+	}
+	if err := yaml.Unmarshal([]byte("info:\n  - A\n  - rule: B\n    reason: why\n"), &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Info) != 2 || c.Info[0] != (InfoRule{Rule: "A"}) || c.Info[1] != (InfoRule{Rule: "B", Reason: "why"}) {
+		t.Fatalf("yaml: %+v", c.Info)
+	}
+	out, _ := yaml.Marshal(c)
+	if !strings.Contains(string(out), "- A\n") || !strings.Contains(string(out), "reason: why") {
+		t.Fatalf("marshal: %s", out)
+	}
+	var j []InfoRule
+	if err := json.Unmarshal([]byte(`["A",{"rule":"B","reason":"why"}]`), &j); err != nil || len(j) != 2 || j[1].Reason != "why" {
+		t.Fatalf("json: %+v %v", j, err)
 	}
 }
