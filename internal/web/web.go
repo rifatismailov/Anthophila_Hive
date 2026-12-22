@@ -65,10 +65,9 @@ type Server struct {
 
 // getPages — що можна відкрити GET-запитом (сторінки без дій; дія через GET обійшла б роль і CSRF).
 var getPages = map[string]bool{
-	"/": true, "/docs": true, "/library": true, "/rule": true, "/lists": true,
-	"/sources": true, "/vendor": true, "/releases": true, "/release": true, "/release/download": true, "/publish": true,
-	"/lists/publish": true, "/editions": true,
-	"/forge/file": true, "/dupes": true, "/settings": true, "/keys": true,
+	"/": true, "/docs": true, "/rules": true, "/lists": true, "/sources": true, "/report": true,
+	"/release": true, "/release/download": true, "/publish": true, "/lists/publish": true,
+	"/forge/file": true, "/settings": true, "/keys": true,
 	"/users": true, "/profile": true, "/ws/create": true,
 }
 
@@ -176,14 +175,15 @@ func keyID(pub string) string {
 
 // postRole — мінімальна роль для дії (POST); переглядати (GET) може будь-хто з входом.
 var postRole = map[string]auth.Role{
-	"/decide":    auth.Editor,
 	"/lists/add": auth.Editor, "/lists/remove": auth.Editor,
-	"/sources/add": auth.Admin, "/sources/pin": auth.Editor, "/import/critical": auth.Admin, "/import/list": auth.Editor,
-	"/build": auth.Editor, "/dupes/keep": auth.Editor, "/dupes/drop-in": auth.Editor,
-	"/vendor/update": auth.Editor, "/vendor/pin": auth.Editor, "/vendor/regenerate": auth.Editor, "/vendor/import": auth.Admin,
-	"/vendor/history": auth.Admin, "/vendor/fetch": auth.Admin, "/ws/export": auth.Admin, "/ws/import": auth.Admin, "/critical/source": auth.Admin, "/critical/sync": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Admin,
+	"/sources/add": auth.Admin, "/sources/remove": auth.Admin, "/import/critical": auth.Admin, "/import/list": auth.Editor,
+	"/build": auth.Editor, "/rules/check": auth.Editor, "/rules/save": auth.Editor, "/rules/delete": auth.Editor,
+	"/rules/test/add": auth.Editor, "/rules/test/remove": auth.Editor,
+	"/cycle/run": auth.Publisher, "/cycle/accept": auth.Publisher,
+	"/settings/auto": auth.Admin, "/target/autoack": auth.Admin,
+	"/ws/export": auth.Admin, "/ws/import": auth.Admin, "/critical/source": auth.Admin, "/critical/sync": auth.Editor, "/reproduce": auth.Editor, "/verify": auth.Admin,
 	"/approve": auth.Reviewer,
-	"/publish": auth.Publisher, "/lists/publish": auth.Publisher, "/editions/save": auth.Admin,
+	"/publish": auth.Publisher, "/lists/publish": auth.Publisher,
 	"/forge/check": auth.Editor,
 	"/keys/allow":  auth.Admin, "/keys/deny": auth.Admin,
 	"/ws/create": auth.Admin, "/key/new": auth.Admin, "/target/add": auth.Admin, "/target/delete": auth.Admin, "/target/token": auth.Admin,
@@ -318,14 +318,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	routes := map[string]func(http.ResponseWriter, *http.Request){
 		"/": s.home, "/ws/create": s.wsCreate, "/key/new": s.keyNew, "/target/add": s.targetAdd, "/target/token": s.targetToken,
-		"/library": s.library, "/rule": s.rule, "/decide": s.decide,
 		"/lists": s.lists, "/lists/add": s.listsAdd, "/lists/remove": s.listsRemove, "/lists/publish": s.listsPublish,
-		"/sources": s.sources, "/sources/add": s.sourcesAdd, "/sources/pin": s.sourcesPin,
 		"/import/critical": s.importCritical, "/import/list": s.importList,
-		"/releases": s.releases, "/build": s.build, "/release": s.release, "/release/download": s.releaseDownload, "/editions": s.editionsPage, "/publish": s.publish, "/approve": s.approve,
+		"/build": s.build, "/release": s.release, "/release/download": s.releaseDownload, "/publish": s.publish, "/approve": s.approve,
 		"/logout": s.logout, "/docs": s.docs,
 	}
-	for _, m := range []map[string]func(http.ResponseWriter, *http.Request){s.adminRoutes(), s.vendorRoutes(), s.accountRoutes(), s.scheduleRoutes()} {
+	for _, m := range []map[string]func(http.ResponseWriter, *http.Request){s.adminRoutes(), s.vendorRoutes(), s.opsRoutes(), s.accountRoutes(), s.scheduleRoutes()} {
 		for k, v := range m {
 			routes[k] = v
 		}
@@ -420,56 +418,6 @@ func post(r *http.Request) bool { return r.Method == http.MethodPost }
 
 // ---------------------------------------------------------------- головна
 
-type homeData struct {
-	Sources  []workspace.Source
-	Counts   map[string]int
-	Releases []store.Release
-	Pubs     []store.Publication
-	Audit    []store.AuditEntry
-	Tests    int
-	Tokens   []string // hive:<назва> токенів у сховищі ключів
-	KeysOK   bool     // сховище ключів створено
-}
-
-func (s *Server) home(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.render(w, r, "welcome", "Anthophila_Hive", nil)
-		return
-	}
-	d := homeData{Counts: map[string]int{}, KeysOK: s.app.Keys.Initialized()}
-	for _, e := range s.app.Keys.List() {
-		if e.Kind == "token" {
-			d.Tokens = append(d.Tokens, "hive:"+e.Name)
-		}
-	}
-	d.Sources, _ = ws.Sources()
-	for _, k := range []string{"detection", "policy", "critical"} {
-		_, d.Counts[k], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Kind: k, Limit: 1})
-	}
-	_, d.Counts["generator"], _ = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Origin: "vendor", Kind: "dropped", Limit: 1})
-	dec, _ := ws.Decisions()
-	for _, x := range dec {
-		if x.Status == "drop" {
-			d.Counts["dropped"]++
-		}
-	}
-	// у пакеті: правила виявлення бібліотеки без вирізаних рішеннями (у бібліотеці вони лишаються — з позначкою)
-	d.Counts["package"] = d.Counts["detection"] - d.Counts["dropped"]
-	tests, _ := ws.Tests()
-	d.Tests = len(tests)
-	d.Releases, _ = s.app.DB.Releases(ws.Cfg.Name)
-	if len(d.Releases) > 5 {
-		d.Releases = d.Releases[:5]
-	}
-	d.Pubs, _ = s.app.DB.Publications(ws.Cfg.Name)
-	if len(d.Pubs) > 5 {
-		d.Pubs = d.Pubs[:5]
-	}
-	d.Audit, _ = s.app.DB.AuditLog(ws.Cfg.Name, 12)
-	s.render(w, r, "home", "Огляд", d)
-}
-
 func (s *Server) wsCreate(w http.ResponseWriter, r *http.Request) {
 	if !post(r) {
 		s.render(w, r, "welcome", "Новий простір", nil)
@@ -535,7 +483,7 @@ func (s *Server) targetToken(w http.ResponseWriter, r *http.Request) {
 	if nt.Token == "" {
 		msg = "ціль " + nt.ID + ": без токена"
 	}
-	s.back(w, r, "/", msg)
+	s.back(w, r, "/settings", msg)
 }
 
 func (s *Server) targetAdd(w http.ResponseWriter, r *http.Request) {
@@ -559,106 +507,10 @@ func (s *Server) targetAdd(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/", "ціль "+t.ID+" збережено")
+	s.back(w, r, "/settings", "ціль "+t.ID+" збережено")
 }
 
 // ---------------------------------------------------------------- бібліотека
-
-type libData struct {
-	Q, Origin, Kind string
-	Rules           []store.Rule
-	Total, Page     int
-	Pages           int
-	Dropped         map[string]workspace.Decision
-	Origins         []string
-}
-
-func (s *Server) library(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := libData{Q: r.FormValue("q"), Origin: r.FormValue("origin"), Kind: r.FormValue("kind"), Dropped: map[string]workspace.Decision{}}
-	d.Page, _ = strconv.Atoi(r.FormValue("page"))
-	const per = 100
-	d.Rules, d.Total, err = s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Text: d.Q, Origin: d.Origin, Kind: d.Kind, Limit: per, Offset: d.Page * per})
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d.Pages = (d.Total + per - 1) / per
-	dec, _ := ws.Decisions()
-	for _, x := range dec {
-		d.Dropped[x.Source+"|"+x.File+"|"+x.Rule] = x
-	}
-	srcs, _ := ws.Sources()
-	for _, x := range srcs {
-		d.Origins = append(d.Origins, x.ID)
-	}
-	d.Origins = append(d.Origins, "critical")
-	s.render(w, r, "library", "Бібліотека", d)
-}
-
-type ruleData struct {
-	Origin, File, Name, Text string
-	Rule                     *store.Rule
-	Decision                 *workspace.Decision
-	History                  []hive.RuleHistoryLine
-	Dropped                  string // відкинуте генератором: причина
-}
-
-func (s *Server) rule(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := ruleData{Origin: r.FormValue("origin"), File: r.FormValue("file"), Name: r.FormValue("name")}
-	d.History, _ = s.app.RuleHistory(ws, d.Name)
-	if d.Origin == "vendor" {
-		// відкинуте генератором: тексту в пакеті немає — причина і історія
-		rs, _, _ := s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Origin: "vendor", Text: d.Name, Limit: 50})
-		for _, x := range rs {
-			if x.Name == d.Name && x.File == d.File {
-				d.Dropped = x.Meta["hive_dropped"]
-			}
-		}
-		s.render(w, r, "rule", d.Name, d)
-		return
-	}
-	if d.Text, err = s.app.RuleText(ws, d.Origin, d.File, d.Name); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	rs, _, _ := s.app.DB.FindRules(store.RuleQuery{WS: ws.Cfg.Name, Text: d.Name, Origin: d.Origin, Limit: 50})
-	for i := range rs {
-		if rs[i].File == d.File && rs[i].Name == d.Name {
-			d.Rule = &rs[i]
-		}
-	}
-	dec, _ := ws.Decisions()
-	for i := range dec {
-		if dec[i].Source == d.Origin && dec[i].File == d.File && dec[i].Rule == d.Name {
-			d.Decision = &dec[i]
-		}
-	}
-	s.render(w, r, "rule", d.Name, d)
-}
-
-func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	d := workspace.Decision{Source: r.FormValue("origin"), File: r.FormValue("file"), Rule: r.FormValue("name"), Status: r.FormValue("status"), Reason: r.FormValue("reason")}
-	if err := s.app.Decide(ws, d, who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/rule", "рішення збережено", "origin", d.Source, "file", d.File, "name", d.Rule)
-}
 
 // ---------------------------------------------------------------- винятки
 
@@ -813,73 +665,6 @@ func (s *Server) listsPublish(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- джерела та імпорт
 
-type sourcesData struct {
-	Sources []workspace.Source
-	Preview *pinPreview
-}
-
-type pinPreview struct {
-	ID, Ref, Commit string
-	Changes         []string
-}
-
-func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	_ = ws
-	s.vendorPage(w, r) // джерела й вендорні — одна сторінка
-}
-
-func (s *Server) sourcesAdd(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	src := workspace.Source{ID: r.FormValue("id"), URL: r.FormValue("url"), Ref: r.FormValue("ref"), Commit: r.FormValue("commit"),
-		Token: r.FormValue("token"), License: r.FormValue("license")}
-	if err := s.app.AddSource(ws, src, who(r)); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/vendor", "джерело додано й закріплено")
-}
-
-func (s *Server) sourcesPin(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	id := r.FormValue("id")
-	if post(r) && r.FormValue("commit") != "" {
-		if err := s.app.Pin(ws, id, r.FormValue("commit"), who(r)); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		s.back(w, r, "/sources", "джерело закріплено на новому коміті")
-		return
-	}
-	if !post(r) {
-		s.back(w, r, "/sources", "")
-		return
-	}
-	commit, ch, err := s.app.PinPreview(ws, id, r.FormValue("ref"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := sourcesData{Preview: &pinPreview{ID: id, Ref: r.FormValue("ref"), Commit: commit}}
-	for _, c := range ch {
-		d.Preview.Changes = append(d.Preview.Changes, c.Status+" "+c.Path)
-	}
-	d.Sources, _ = ws.Sources()
-	s.render(w, r, "sources", "Джерела", d)
-}
-
 func (s *Server) importCritical(w http.ResponseWriter, r *http.Request) {
 	ws, err := s.wsOf(r)
 	if err != nil || !post(r) {
@@ -891,7 +676,7 @@ func (s *Server) importCritical(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/sources", fmt.Sprintf("критичні правила: %d файлів, тестових документів: %d", nr, nt))
+	s.back(w, r, "/rules", fmt.Sprintf("критичні правила: %d файлів, тестових документів: %d", nr, nt))
 }
 
 func (s *Server) importList(w http.ResponseWriter, r *http.Request) {
@@ -928,44 +713,6 @@ func (s *Server) importList(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- релізи
 
-type releasesData struct {
-	Releases []store.Release
-	Pubs     []store.Publication
-	Next     string
-	Floor    string
-	NextErr  string
-}
-
-func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := releasesData{}
-	d.Releases, _ = s.app.DB.Releases(ws.Cfg.Name)
-	d.Pubs, _ = s.app.DB.Publications(ws.Cfg.Name)
-	if d.Next, d.Floor, err = s.app.NextVersion(ws, "patch", false); err != nil {
-		d.NextErr = err.Error()
-	}
-	s.render(w, r, "releases", "Релізи", d)
-}
-
-func (s *Server) build(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil || !post(r) {
-		s.fail(w, r, fmt.Errorf("POST with a workspace"))
-		return
-	}
-	res, err := s.app.Build(ws, r.FormValue("bump"), r.FormValue("offline") != "on", who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	msg := "зібрано " + res.Version
-	s.back(w, r, "/release", msg, "v", res.Version)
-}
-
 type releaseData struct {
 	Rel       *store.Release
 	Report    *contract.Report
@@ -989,6 +736,20 @@ type step struct {
 	Title, Detail string
 	OK            bool
 	Action        string // lab | approve | build
+}
+
+// build — лише зібрати й перевірити (без публікації): для «чотирьох очей» і ручної публікації зі сторінки релізу.
+func (s *Server) build(w http.ResponseWriter, r *http.Request) {
+	ws := s.postWS(w, r)
+	if ws == nil {
+		return
+	}
+	res, err := s.app.Build(ws, r.FormValue("bump"), r.FormValue("offline") != "on", who(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.back(w, r, "/release", "зібрано "+res.Version, "v", res.Version)
 }
 
 func (s *Server) releaseData(ws *workspace.WS, v string) (*releaseData, error) {
@@ -1116,26 +877,20 @@ func (s *Server) docs(w http.ResponseWriter, r *http.Request) {
 // docAnchor — розділ документації для сторінки (кнопка «? довідка» у верхній смузі).
 func docAnchor(path string) string {
 	switch {
-	case path == "/":
-		return "start"
-	case path == "/sources" || strings.HasPrefix(path, "/vendor"):
+	case path == "/" || strings.HasPrefix(path, "/cycle"):
+		return "state"
+	case strings.HasPrefix(path, "/sources") || path == "/report" || strings.HasPrefix(path, "/forge"):
 		return "sources"
-	case path == "/library" || path == "/rule" || path == "/decide":
-		return "library"
+	case strings.HasPrefix(path, "/rules") || strings.HasPrefix(path, "/critical"):
+		return "rules"
 	case strings.HasPrefix(path, "/lists"):
 		return "lists"
-	case strings.HasPrefix(path, "/dupes"):
-		return "dupes"
-	case strings.HasPrefix(path, "/forge"):
-		return "sources"
-	case strings.HasPrefix(path, "/editions"):
-		return "editions"
-	case path == "/releases" || path == "/release" || path == "/release/download" || path == "/publish" || path == "/build" || path == "/approve":
+	case path == "/release" || path == "/release/download" || path == "/publish" || path == "/approve":
 		return "release"
 	case path == "/settings" || path == "/keys" || path == "/users" || path == "/ws/create":
-		return "admin"
+		return "settings"
 	case path == "/profile":
 		return "roles"
 	}
-	return "start"
+	return "state"
 }

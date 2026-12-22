@@ -7,13 +7,11 @@ import (
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/contract"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
-	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 )
 
 func (s *Server) adminRoutes() map[string]func(http.ResponseWriter, *http.Request) {
 	return map[string]func(http.ResponseWriter, *http.Request){
-		"/dupes": s.dupesPage, "/dupes/keep": s.dupesKeep, "/dupes/drop-in": s.dupesDropIn,
 		"/settings": s.settings, "/settings/floor": s.settingsFloor, "/target/delete": s.targetDelete,
 		"/reproduce": s.reproduce, "/verify": s.verify,
 	}
@@ -30,105 +28,19 @@ func (s *Server) postWS(w http.ResponseWriter, r *http.Request) *workspace.WS {
 
 // ---------------------------------------------------------------- дублікати
 
-type dupesData struct {
-	Groups []hive.DupGroup
-	Count  map[string]int
-	Level  string
-	Plan   *dropPlan
-}
-
 type dropPlan struct {
 	Pattern string
 	N       int
 	Lines   []string
 }
 
-func (s *Server) dupesPage(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	all, err := s.app.Dupes(ws)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := dupesData{Count: map[string]int{}, Level: r.FormValue("level")}
-	for _, g := range all {
-		d.Count[g.Level]++
-		if g.Resolved() {
-			d.Count["resolved"]++
-			if r.FormValue("all") == "" {
-				continue
-			}
-		}
-		if (d.Level == "" || g.Level == d.Level) && len(d.Groups) < 300 {
-			d.Groups = append(d.Groups, g)
-		}
-	}
-	s.render(w, r, "dupes", "Дублікати", d)
-}
-
-func (s *Server) dupesKeep(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	n, skipped, err := s.app.KeepOne(ws, r.FormValue("level"), r.FormValue("key"), r.FormValue("keep"), who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/dupes", dropMsg(n, skipped), "level", r.FormValue("level"))
-}
-
-func (s *Server) dupesDropIn(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	pattern := r.FormValue("pattern")
-	if r.FormValue("confirm") == "" {
-		pn, plan, err := s.app.PlanDropDupesIn(ws, pattern)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		all, _ := s.app.Dupes(ws)
-		d := dupesData{Count: map[string]int{}, Plan: &dropPlan{Pattern: pattern, N: pn, Lines: plan}}
-		for _, g := range all {
-			d.Count[g.Level]++
-		}
-		s.render(w, r, "dupes", "Дублікати", d)
-		return
-	}
-	if r.FormValue("confirm") != r.FormValue("n") {
-		s.fail(w, r, fmt.Errorf("type the number of rules to confirm"))
-		return
-	}
-	n, skipped, err := s.app.DropDupesIn(ws, pattern, who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/dupes", dropMsg(n, skipped))
-}
-
-func dropMsg(n int, skipped []string) string {
-	m := fmt.Sprintf("відкинуто дублікатів: %d", n)
-	if len(skipped) > 0 {
-		if len(skipped) > 10 {
-			skipped = append(skipped[:10], "…")
-		}
-		m += "; лишено: " + strings.Join(skipped, "; ")
-	}
-	return m
-}
-
 // ---------------------------------------------------------------- налаштування
 
 type settingsData struct {
+	Tokens    []string // hive:<назва> токенів у сховищі ключів
+	KeysOK    bool
+	RulesAuto bool
+	ListsAuto bool
 	Reproduce *reproduceResult
 	Verify    *contract.Report
 	VerifyErr string
@@ -147,7 +59,20 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, "settings", "Налаштування", settingsData{})
+	s.renderSettings(w, r, settingsData{})
+}
+
+func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, d settingsData) {
+	d.KeysOK = s.app.Keys.Initialized()
+	for _, e := range s.app.Keys.List() {
+		if e.Kind == "token" {
+			d.Tokens = append(d.Tokens, "hive:"+e.Name)
+		}
+	}
+	if ws, err := s.wsOf(r); err == nil {
+		d.RulesAuto, d.ListsAuto = s.keyAuto(ws.Cfg.RulesKey.Secret), s.keyAuto(ws.Cfg.ListsKey.Secret)
+	}
+	s.render(w, r, "settings", "Налаштування", d)
 }
 
 func (s *Server) settingsFloor(w http.ResponseWriter, r *http.Request) {
@@ -186,7 +111,7 @@ func (s *Server) reproduce(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		res.Err = err.Error()
 	}
-	s.render(w, r, "settings", "Налаштування", settingsData{Reproduce: res})
+	s.renderSettings(w, r, settingsData{Reproduce: res})
 }
 
 // verify — перевірка будь-якого пакета на диску чи за адресою (як hive verify): ключ простору + офіційний.
@@ -206,5 +131,5 @@ func (s *Server) verify(w http.ResponseWriter, r *http.Request) {
 		d.VerifyErr = err.Error()
 	}
 	d.Verify = rep
-	s.render(w, r, "settings", "Налаштування", d)
+	s.renderSettings(w, r, d)
 }

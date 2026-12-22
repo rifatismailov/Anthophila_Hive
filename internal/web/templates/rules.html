@@ -1,0 +1,75 @@
+{{define "rules"}}{{template "head" .}}
+{{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}{{$d := .}}
+<h1>Власні правила організації</h1>
+<p class="hint">Три види, за контрактом DocScan. <b>Виявлення</b> (<code>rules/org/</code> → <code>org/</code> пакета, через <code>file-index.yar</code>):
+без severity, збіг — документ ≥ MEDIUM, інший файл — HIGH. <b>Політика</b> (<code>rules/policy/</code> → дописується в <code>docscan-policy.yar</code>):
+<code>import "docscan"</code>, ORG_…, severity / finding / text / disarm / mitre. <b>Критичні</b> (<code>critical/</code>, третій прохід, лише редакція full):
+нормалізований текст, тести match / no-match. Зберігається лише правило, що пройшло ту саму перевірку, що й цикл:
+контракт, компіляція з усім набором, чистий набір (жодного HIGH / MEDIUM), тести критичних.</p>
+
+<div class="grid">
+{{range $k := .Kinds}}{{$ks := printf "%s" $k}}<section class="card"><h2>{{if eq $ks "detection"}}Виявлення{{else if eq $ks "policy"}}Політика{{else}}Критичні{{end}}</h2>
+<table>{{range index $d.Files $ks}}<tr><td><a href="/rules?ws={{$ws}}&kind={{$ks}}&name={{.}}" {{if and (eq $d.Kind $ks) (eq $d.Name .)}}class="on"{{end}}>{{.}}</a></td></tr>{{else}}<tr><td><small>ще немає</small></td></tr>{{end}}</table>
+{{if $p.Can.editor}}<p><a class="button small" href="/rules?ws={{$ws}}&kind={{$ks}}">+ новий файл</a></p>{{end}}
+</section>{{end}}
+</div>
+
+{{if .Kind}}
+<section class="card"><h2>{{if .New}}Новий файл{{else}}{{.Name}}{{end}} <small class="tag">{{.Kind}}</small></h2>
+{{if and (eq .Kind "critical") .Critical}}<p class="warn">Критичні правила приходять з репозиторію {{.Critical.URL}} (кожне збирання їх синхронізує): змінюйте їх там.</p>{{end}}
+<form method="post" action="/rules/save" class="stack">{{template "hidden" $p}}<input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="new" value="{{if .New}}1{{end}}">
+  <label>файл (латиницею, .yar) <input name="name" required value="{{.Name}}" pattern="[A-Za-z0-9][A-Za-z0-9._-]*\.yara?" {{if not .New}}readonly{{end}}></label>
+  <textarea name="text" rows="24" class="code" spellcheck="false">{{.Text}}</textarea>
+  {{if $p.Can.editor}}<div class="row"><button formaction="/rules/check">Перевірити</button><button class="primary">Перевірити й зберегти</button></div>{{end}}
+</form>
+{{if .Kind}}{{if eq .Kind "policy"}}<p class="hint">disarm: {{join .Disarm ", "}}.</p>{{end}}
+{{if eq .Kind "critical"}}<p class="hint">Категорії імен ORG_&lt;КАТЕГОРІЯ&gt;_…: {{join .Cats ", "}} (або meta.category). Обов'язково description; бажано owner, author, date.</p>{{end}}{{end}}
+{{if and (not .New) $p.Can.editor}}<details><summary><small>прибрати файл</small></summary>
+<form method="post" action="/rules/delete" class="row">{{template "hidden" $p}}<input type="hidden" name="kind" value="{{.Kind}}"><input type="hidden" name="name" value="{{.Name}}">
+<label>Введіть назву файлу <input name="confirm" required autocomplete="off" placeholder="{{.Name}}"></label><button class="small danger">Прибрати</button></form>
+<p class="hint">Прибране зникне з пакета наступним циклом.</p></details>{{end}}
+</section>
+{{end}}
+
+{{with .Check}}<section class="card {{if .OK}}{{else}}gate-red{{end}}"><h2>Перевірка: {{if .OK}}<span class="r-pass">можна зберегти</span>{{else}}<span class="r-fail">не збережено</span>{{end}}</h2>
+{{range .Problems}}<p class="error">{{.}}</p>{{end}}
+{{with .Findings}}<table class="findings"><tr><th>рівень</th><th>де</th><th>що</th></tr>
+{{range .}}<tr class="{{if eq .Level "error"}}fail{{else}}warn{{end}}"><td>{{.Level}}</td><td class="nw"><small>{{.File}}{{if .Line}}:{{.Line}}{{end}}</small></td><td>{{.Text}}</td></tr>{{end}}</table>{{end}}
+{{with .Compile}}<h3>Компіляція</h3><pre>{{.}}</pre>{{end}}
+{{if .Scanned}}<p>Чистий набір: проскановано {{.Scanned}} файлів{{if not .Clean}} — жодного HIGH / MEDIUM від цього правила{{end}}.</p>{{end}}
+{{with .Clean}}<h3>Спрацювання на чистих файлах</h3><table><tr><th>файл</th><th>вердикт</th><th>причини</th></tr>
+{{range .}}<tr><td><small>{{.Path}}</small></td><td class="r-fail">{{.Verdict}}</td><td><small>{{join .Reasons "; "}}</small></td></tr>{{end}}</table>{{end}}
+{{with .Critical}}<p>Тести критичних: match {{.Match}} · no-match {{.NoMatch}}</p>
+{{range .Missed}}<p class="error">не знайдено: {{.}}</p>{{end}}{{range .Unwanted}}<p class="error">хибне спрацювання: {{.}}</p>{{end}}{{end}}
+{{range .Notes}}<p class="hint">{{.}}</p>{{end}}
+</section>{{end}}
+
+{{if eq .Kind "critical"}}
+<section class="card" id="tests"><h2>Тестові документи критичних правил</h2>
+<p class="hint">match — документ, у якому критичні правила мають спрацювати; no-match — схожий, де не мають. Файли — у сховищі Hive, у git — лише sha256.
+Кожне збирання проганяє всі; один промах — реліз не зелений.</p>
+<table><tr><th>очікується</th><th>документ</th><th>sha256</th><th>додано</th><th></th></tr>
+{{range .Tests}}<tr><td>{{.Expect}}</td><td>{{.Name}}</td><td><code>{{short .Blob}}</code></td><td><small>{{.Added}} {{.By}}</small></td>
+<td>{{if $p.Can.editor}}<form method="post" action="/rules/test/remove">{{template "hidden" $p}}<input type="hidden" name="blob" value="{{.Blob}}"><button class="small">прибрати</button></form>{{end}}</td></tr>
+{{else}}<tr><td colspan="5">ще немає</td></tr>{{end}}</table>
+{{if $p.Can.editor}}<form method="post" action="/rules/test/add" enctype="multipart/form-data" class="row">{{template "hidden" $p}}
+<select name="expect"><option value="match">match</option><option value="no-match">no-match</option></select>
+<input type="file" name="file" required><button>Додати документ</button></form>{{end}}
+</section>
+
+<section class="card"><h2>Репозиторій критичних правил (необов'язково)</h2>
+<p class="hint">Приватний git (напр. <code>docscan-critical</code>): <code>critical/*.yar</code> — у простір, <code>tests/match</code> і <code>tests/no-match</code> — у сховище.
+Кожне збирання забирає свіже; тоді правила тут лише для перегляду.</p>
+<form method="post" action="/critical/source" class="row">{{template "hidden" $p}}
+<input name="url" size="44" value="{{with .Critical}}{{.URL}}{{end}}" placeholder="https://forgejo…/org/docscan-critical.git">
+<input name="ref" size="8" value="{{with .Critical}}{{.Ref}}{{else}}main{{end}}">
+<select name="token"><option value="">без токена</option>{{$cur := ""}}{{with .Critical}}{{$cur = .Token}}{{end}}{{range .Keys}}<option {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}</select>
+{{if $p.Can.admin}}<button>Зберегти</button>{{end}}</form>
+{{if and .Critical $p.Can.editor}}<form method="post" action="/critical/sync" class="row">{{template "hidden" $p}}<button class="small">Забрати зараз</button></form>{{end}}
+{{if $p.Can.admin}}<details><summary>Разовий імпорт з теки на сервері</summary>
+<form method="post" action="/import/critical" class="row">{{template "hidden" $p}}
+  <input name="repo" required size="40" placeholder="/srv/docscan-critical"><button>Імпортувати</button></form></details>{{end}}
+</section>
+{{end}}
+{{end}}
+{{template "foot" .}}{{end}}

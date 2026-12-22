@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
+	"github.com/rifatismailov/Anthophila_Hive/internal/contract"
 	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
@@ -156,28 +157,44 @@ func postForm(t *testing.T, s *Server, ts *httptest.Server, path string, v url.V
 
 func TestPagesAndProtection(t *testing.T) {
 	_, ts, _ := setup(t)
-	for _, p := range []string{"/", "/sources", "/library", "/library?q=Vendor&kind=detection", "/lists", "/releases", "/ws/create",
-		"/rule?origin=docscan-rules&file=general%2Fa.yar&name=Vendor_A"} {
+	for _, p := range []string{"/", "/sources", "/report", "/rules", "/rules?kind=detection", "/rules?kind=policy", "/rules?kind=critical",
+		"/lists", "/settings", "/ws/create"} {
 		body := get(t, ts, p)
 		if strings.Contains(body, "template:") || !strings.Contains(body, "</html>") {
 			t.Fatalf("%s: broken page\n%s", p, body)
 		}
 	}
-	if !strings.Contains(get(t, ts, "/library?q=Vendor"), "Vendor_B") {
-		t.Fatal("library search")
+	// меню — лише п'ять пунктів, документація в кутку
+	home := get(t, ts, "/?ws=org")
+	for _, gone := range []string{"/library", "/dupes", "/editions", "/releases", "/vendor"} {
+		if strings.Contains(home, `href="`+gone) {
+			t.Errorf("menu still links %s", gone)
+		}
+	}
+	for _, m := range []string{"Стан", "Джерела", "Правила", "Винятки", "Налаштування", "документація"} {
+		if !strings.Contains(home, m) {
+			t.Errorf("menu without %s", m)
+		}
+	}
+	for _, gone := range []string{"/library", "/rule", "/dupes", "/editions", "/releases", "/vendor"} {
+		resp, _ := sessions[ts.URL].c.Get(ts.URL + gone + "?ws=org")
+		resp.Body.Close()
+		if resp.StatusCode == 200 {
+			t.Errorf("%s still served", gone)
+		}
 	}
 	// без токена форми
-	code, _, _ := postAs(t, &client{c: sessions[ts.URL].c, csrf: "wrong"}, ts, "/decide", url.Values{})
+	code, _, _ := postAs(t, &client{c: sessions[ts.URL].c, csrf: "wrong"}, ts, "/lists/add", url.Values{})
 	if code != http.StatusForbidden {
 		t.Fatalf("POST without csrf: %d", code)
 	}
 	// без входу
 	anon := newClient()
-	resp, _ := anon.Get(ts.URL + "/library")
+	resp, _ := anon.Get(ts.URL + "/rules")
 	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(resp.Header.Get("Location"), "/login") {
 		t.Fatalf("anonymous GET: %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	resp, _ = anon.PostForm(ts.URL+"/decide", url.Values{})
+	resp, _ = anon.PostForm(ts.URL+"/lists/add", url.Values{})
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous POST: %d", resp.StatusCode)
 	}
@@ -185,11 +202,6 @@ func TestPagesAndProtection(t *testing.T) {
 
 func TestFlowThroughForms(t *testing.T) {
 	s, ts, d := setup(t)
-	// рішення
-	code, _, loc := postForm(t, s, ts, "/decide", url.Values{"origin": {"docscan-rules"}, "file": {"general/a.yar"}, "name": {"Vendor_B"}, "status": {"drop"}, "reason": {"FP"}})
-	if code != http.StatusSeeOther || !strings.Contains(get(t, ts, loc), "Відкинуто") {
-		t.Fatalf("decide: %d %s", code, loc)
-	}
 	// критичні правила з тестовим документом (імпорт теки, як docscan-critical)
 	importCritical(t, s, d)
 	// зразок не в git простору
@@ -199,7 +211,7 @@ func TestFlowThroughForms(t *testing.T) {
 		t.Fatal("sample content in git")
 	}
 	// винятки
-	code, _, _ = postForm(t, s, ts, "/lists/add", url.Values{"sha256": {strings.Repeat("2", 64)}, "comment": {"our tool"}})
+	code, _, _ := postForm(t, s, ts, "/lists/add", url.Values{"sha256": {strings.Repeat("2", 64)}, "comment": {"our tool"}})
 	if code != http.StatusSeeOther {
 		t.Fatalf("lists add %d", code)
 	}
@@ -221,7 +233,7 @@ func TestFlowThroughForms(t *testing.T) {
 		return
 	}
 	// збирання і публікація
-	code, body, loc = postForm(t, s, ts, "/build", url.Values{"bump": {"patch"}})
+	code, body, loc := postForm(t, s, ts, "/build", url.Values{"bump": {"patch"}})
 	if code != http.StatusSeeOther {
 		t.Fatalf("build %d %s", code, body)
 	}
@@ -281,9 +293,9 @@ func TestFlowThroughForms(t *testing.T) {
 	}
 }
 
-func TestDupesSettingsPages(t *testing.T) {
+func TestSettingsPages(t *testing.T) {
 	s, ts, d := setup(t)
-	for _, p := range []string{"/dupes", "/dupes?level=L1", "/settings"} {
+	for _, p := range []string{"/settings", "/keys", "/users"} {
 		if body := get(t, ts, p); strings.Contains(body, "template:") || !strings.Contains(body, "</html>") {
 			t.Fatalf("%s: broken page\n%s", p, body)
 		}
@@ -313,11 +325,11 @@ func TestDupesSettingsPages(t *testing.T) {
 	}
 }
 
-func TestVendorPageWithoutGenerator(t *testing.T) {
+func TestSourcesPageWithoutGenerator(t *testing.T) {
 	_, ts, _ := setup(t)
-	body := get(t, ts, "/vendor")
-	if !strings.Contains(body, "ще немає вендорних джерел") || strings.Contains(body, "template:") {
-		t.Fatalf("vendor page:\n%s", body)
+	body := get(t, ts, "/sources")
+	if !strings.Contains(body, "ще немає генератора") || strings.Contains(body, "template:") {
+		t.Fatalf("sources page:\n%s", body)
 	}
 }
 
@@ -333,12 +345,18 @@ func TestServerRolesTOTPKeystoreFourEyes(t *testing.T) {
 	viewer := login(t, s, ts, "viewer1", "a temporary password", "")
 	editor := login(t, s, ts, "editor1", "a temporary password", "")
 	// переглядач бачить, але не змінює
-	resp, _ := viewer.c.Get(ts.URL + "/library?ws=org")
+	resp, _ := viewer.c.Get(ts.URL + "/rules?ws=org")
 	if resp.StatusCode != 200 {
 		t.Fatalf("viewer GET %d", resp.StatusCode)
 	}
-	if code, _, _ := postAs(t, viewer, ts, "/decide", url.Values{"origin": {"docscan-rules"}, "file": {"general/a.yar"}, "name": {"Vendor_B"}, "status": {"drop"}, "reason": {"x"}}); code != http.StatusForbidden {
-		t.Fatalf("viewer decided: %d", code)
+	if code, _, _ := postAs(t, viewer, ts, "/lists/add", url.Values{"sha256": {strings.Repeat("3", 64)}}); code != http.StatusForbidden {
+		t.Fatalf("viewer changed the exceptions: %d", code)
+	}
+	if code, _, _ := postAs(t, editor, ts, "/cycle/run", url.Values{}); code != http.StatusForbidden {
+		t.Fatalf("editor ran the cycle (it publishes): %d", code)
+	}
+	if code, _, _ := postAs(t, editor, ts, "/settings/auto", url.Values{"enabled": {"on"}}); code != http.StatusForbidden {
+		t.Fatalf("editor changed the automation: %d", code)
 	}
 	if code, _, _ := postAs(t, editor, ts, "/users/add", url.Values{"name": {"x2"}, "role": {"admin"}, "password": {"a temporary password"}}); code != http.StatusForbidden {
 		t.Fatalf("editor added a user: %d", code)
@@ -452,9 +470,9 @@ func TestLoginTwoTabs(t *testing.T) {
 func TestLinksFromPagesOpen(t *testing.T) {
 	s, ts, _ := setup(t)
 	importCritical(t, s, t.TempDir())
-	hrefRe := regexp.MustCompile(`href="(/rule\?[^"]+)"`)
+	hrefRe := regexp.MustCompile(`href="(/rules\?[^"]+)"`)
 	seen := 0
-	for _, page := range []string{"/library?ws=org", "/library?ws=org&kind=critical"} {
+	for _, page := range []string{"/rules?ws=org", "/rules?ws=org&kind=critical"} {
 		for _, m := range hrefRe.FindAllStringSubmatch(get(t, ts, page), -1) {
 			link := strings.ReplaceAll(m[1], "&amp;", "&")
 			if strings.Contains(link, "%25") {
@@ -467,7 +485,7 @@ func TestLinksFromPagesOpen(t *testing.T) {
 	if seen < 3 {
 		t.Fatalf("only %d links checked", seen)
 	}
-	if body := get(t, ts, "/rule?ws=org&origin=critical&file=critical%2Fclassified.yar&name=crit_x"); !strings.Contains(body, "службов") {
+	if body := get(t, ts, "/rules?ws=org&kind=critical&name=classified.yar"); !strings.Contains(body, "службов") {
 		t.Fatalf("critical rule page:\n%s", body)
 	}
 }
@@ -501,7 +519,7 @@ func TestDocsPageAndHelpLinks(t *testing.T) {
 		t.Fatalf("docs page:\n%s", body)
 	}
 	// кожна сторінка веде «? довідкою» на розділ, що існує
-	for _, p := range []string{"/", "/sources", "/vendor", "/library", "/lists", "/dupes", "/releases", "/settings", "/keys", "/profile", "/users"} {
+	for _, p := range []string{"/", "/sources", "/report", "/rules", "/lists", "/settings", "/keys", "/profile", "/users"} {
 		a := docAnchor(p)
 		if !strings.Contains(body, `id="`+a+`"`) {
 			t.Errorf("%s: no section #%s in the docs", p, a)
@@ -516,9 +534,6 @@ func TestDocsPageAndHelpLinks(t *testing.T) {
 // з окремою позначкою, завантаження пакета редакції.
 func TestEditionsWeb(t *testing.T) {
 	s, ts, d := setup(t)
-	if body := get(t, ts, "/editions?ws=org"); !strings.Contains(body, "Повна") {
-		t.Fatalf("editions page:\n%s", body)
-	}
 	bare := filepath.Join(d, "pollen.git")
 	if _, err := (&gitx.Repo{}).Run("init", "-q", "--bare", bare); err != nil {
 		t.Fatal(err)
@@ -580,7 +595,7 @@ func TestTargetTokenFromKeystore(t *testing.T) {
 	if c, body, _ := postForm(t, s, ts, "/keys/token", url.Values{"name": {"pollen-push"}, "value": {"ghp_secret_value"}, "keystore_password": {pass}}); c != http.StatusSeeOther {
 		t.Fatalf("token %d %s", c, body)
 	}
-	if home := get(t, ts, "/?ws=org"); !strings.Contains(home, "<option>hive:pollen-push</option>") || strings.Contains(home, "ghp_secret_value") {
+	if home := get(t, ts, "/settings?ws=org"); !strings.Contains(home, "<option>hive:pollen-push</option>") || strings.Contains(home, "ghp_secret_value") {
 		t.Fatal("token not offered in the target form (or its value shown)")
 	}
 	postForm(t, s, ts, "/target/add", url.Values{"id": {"pollen"}, "kind": {"editions-branch"}, "repo": {filepath.Join(d, "p.git")}, "branch": {"main"}})
@@ -778,8 +793,8 @@ func TestWorkspaceTransfer(t *testing.T) {
 	if _, err := s.app.CreateWS(workspace.Config{Name: "copy", Visibility: "private"}, "t"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(get(t, ts, "/vendor?ws=copy"), "Перенести простір") {
-		t.Fatal("empty workspace offers no import")
+	if !strings.Contains(get(t, ts, "/settings?ws=copy"), "Імпортувати архів простору") {
+		t.Fatal("settings offer no import")
 	}
 	mw = multipart.NewWriter(&buf)
 	mw.WriteField("csrf", sessions[ts.URL].csrf)
@@ -835,7 +850,77 @@ func TestCreateWithTemplate(t *testing.T) {
 			t.Fatalf("organisation data in the template: %s", f)
 		}
 	}
-	if body := get(t, ts, "/vendor?ws=neworg"); strings.Contains(body, "Перенести простір") || !strings.Contains(body, "signature-base") {
-		t.Fatal("vendor page of a templated workspace")
+	if body := get(t, ts, "/sources?ws=neworg"); strings.Contains(body, "ще немає генератора") || !strings.Contains(body, "signature-base") {
+		t.Fatal("sources page of a templated workspace")
+	}
+}
+
+// Заготовки правил на сторінці «Правила» самі проходять контракт DocScan.
+func TestRuleTemplatesPassContract(t *testing.T) {
+	for _, k := range contract.Kinds {
+		src := ruleTemplate(string(k))
+		if src == "" {
+			t.Fatalf("%s: no template", k)
+		}
+		if errs := contract.Errors(contract.CheckFile(k, ruleTemplateName[string(k)], []byte(src))); len(errs) > 0 {
+			t.Errorf("%s template: %v", k, errs)
+		}
+	}
+}
+
+// Правила, автоматика і цикл — через форми.
+func TestRulesAutomationCycleWeb(t *testing.T) {
+	s, ts, _ := setup(t)
+	if body := get(t, ts, "/rules?ws=org&kind=detection"); !strings.Contains(body, "ORG_Example_Dropper") || !strings.Contains(body, `formaction="/rules/check"`) {
+		t.Fatalf("new detection rule form:\n%s", body)
+	}
+	if code, _, _ := postForm(t, s, ts, "/settings/auto", url.Values{"enabled": {"on"}, "schedule": {"25:00"}}); code != http.StatusBadRequest {
+		t.Fatalf("bad schedule accepted: %d", code)
+	}
+	if code, body, _ := postForm(t, s, ts, "/settings/auto", url.Values{"enabled": {"on"}, "schedule": {"04:30"}, "max_rule_change": {"50"}}); code != http.StatusSeeOther {
+		t.Fatalf("auto %d %s", code, body)
+	}
+	if w := mustWS(t, s); !w.Cfg.Auto.Enabled || w.Cfg.Auto.At() != "04:30" || w.Cfg.Auto.Limit() != 50 {
+		t.Fatalf("auto config %+v", w.Cfg.Auto)
+	}
+	if home := get(t, ts, "/?ws=org"); !strings.Contains(home, "04:30") || !strings.Contains(home, "немає чистого набору") {
+		t.Fatal("state page does not show the schedule / the missing clean set")
+	}
+	if code, _, _ := postForm(t, s, ts, "/target/autoack", url.Values{"id": {"share"}, "on": {"1"}, "confirm": {"share"}}); code != http.StatusBadRequest {
+		t.Fatalf("auto_ack on a folder target: %d", code)
+	}
+	if code, _, _ := postForm(t, s, ts, "/cycle/accept", url.Values{"v": {"v1.0.1"}, "confirm": {"v1.0.1"}}); code != http.StatusBadRequest {
+		t.Fatalf("accept without a stopped cycle: %d", code)
+	}
+	if !s.app.Tools.Configured() {
+		return
+	}
+	clean := t.TempDir()
+	os.WriteFile(filepath.Join(clean, "letter.txt"), []byte("an ordinary letter about the weather"), 0o644)
+	os.WriteFile(filepath.Join(clean, "tool.exe"), []byte("MZ ordinary program"), 0o644)
+	if code, body, _ := postForm(t, s, ts, "/settings/auto", url.Values{"enabled": {"on"}, "clean_set": {clean}}); code != http.StatusSeeOther {
+		t.Fatalf("clean set %d %s", code, body)
+	}
+	// правило зберігається лише після перевірки; порушення контракту — сторінка з причиною, файлу немає
+	bad := strings.Replace(ruleTemplate("detection"), `date = "`, `severity = "HIGH"`+"\n        date = \"", 1)
+	if code, body, _ := postForm(t, s, ts, "/rules/save", url.Values{"kind": {"detection"}, "name": {"org-detection.yar"}, "text": {bad}, "new": {"1"}}); code != http.StatusBadRequest || !strings.Contains(body, "severity") {
+		t.Fatalf("rule with meta.severity saved: %d", code)
+	}
+	if code, body, _ := postForm(t, s, ts, "/rules/save", url.Values{"kind": {"detection"}, "name": {"org-detection.yar"}, "text": {ruleTemplate("detection")}, "new": {"1"}}); code != http.StatusSeeOther {
+		t.Fatalf("save %d %s", code, body)
+	}
+	if _, err := os.Stat(mustWS(t, s).OwnPath("detection", "org-detection.yar")); err != nil {
+		t.Fatal("rule not saved")
+	}
+	// цикл зараз (без чистого набору — стоп і очікування людини, або публікація, якщо нема чого чекати)
+	if code, body, _ := postForm(t, s, ts, "/cycle/run", url.Values{}); code != http.StatusSeeOther {
+		t.Fatalf("cycle %d %s", code, body)
+	}
+	c := s.app.LastCycle("org")
+	if c == nil || len(c.Steps) == 0 {
+		t.Fatal("no cycle state")
+	}
+	if home := get(t, ts, "/?ws=org"); !strings.Contains(home, "Останній цикл") {
+		t.Fatal("state page without the cycle")
 	}
 }

@@ -1,98 +1,66 @@
 {{define "home"}}{{template "head" .}}
 {{$p := .}}{{$c := .WS.Cfg}}{{with .WS.Warnings}}<div class="warn">{{range .}}⚠ {{.}}<br>{{end}}</div>{{end}}{{with .Data}}
+{{range .Warn}}<p class="warn">⚠ {{.}}</p>{{end}}
 <div class="hero">
   <div>
-    <h1>COMMAND CENTER</h1>
-    <p class="sub">Простір <b>{{$c.Name}}</b>: правила виявлення, критична інформація, винятки — збирання, перевірка, підпис, публікація для DocScan.</p>
-    <div class="row">
-      {{if $p.Can.editor}}<a class="button primary" href="/releases{{template "wsq" $p}}">▶ ЗІБРАТИ РЕЛІЗ</a>{{end}}
-      <a class="button" href="/library{{template "wsq" $p}}">БІБЛІОТЕКА</a>
-    </div>
+    <h1>Стан</h1>
+    <p class="sub">Простір <b>{{$c.Name}}</b>. Щодня{{if .Auto.Enabled}} о <b>{{.Auto.At}}</b>{{else}} (<b>вимкнено</b> — Налаштування → Автоматика){{end}}:
+    оновити джерела → згенерувати → зібрати (контракт, компіляція, критичні тести) → обсяг зміни (≤ {{.Auto.Limit}}) → чистий набір → підписати й опублікувати.
+    Будь-який стоп чекає людину.</p>
+    {{if $p.Can.publisher}}<form method="post" action="/cycle/run" class="row">{{template "hidden" $p}}
+      {{if not .RulesAuto}}{{template "kdbx" $p}}{{end}}
+      <button class="primary" {{if .Running}}disabled{{end}}>{{if .Running}}цикл іде…{{else}}▶ Запустити цикл зараз{{end}}</button></form>
+    {{if $p.Can.editor}}<details><summary><small>лише зібрати й перевірити (без публікації)</small></summary>
+    <form method="post" action="/build" class="row">{{template "hidden" $p}}<select name="bump"><option value="patch">patch</option><option value="minor">minor</option><option value="major">major</option></select>
+      {{template "kdbx" $p}}<button>Зібрати</button></form>
+    <p class="hint">Реліз з'явиться нижче; опублікувати його — зі сторінки релізу (наприклад, «чотири ока»: публікує не той, хто зібрав).</p></details>{{end}}
+    {{if not .RulesAuto}}<p class="hint">Ключ правил не дозволено розкладу: для підпису введіть пароль сховища (або дозвольте ключ: Налаштування → Ключі).</p>{{end}}{{end}}
   </div>
   <div class="bignum">{{with .Releases}}{{(index . 0).Version}}{{else}}v—{{end}}</div>
 </div>
+
 <div class="stats">
-  <a class="stat" href="/library{{template "wsq" $p}}&kind=detection"><span>DETECTION RULES</span><b>{{index .Counts "package"}}</b><i>у пакеті (у бібліотеці {{index .Counts "detection"}})</i></a>
-  <a class="stat cyan" href="/library{{template "wsq" $p}}&kind=critical"><span>CRITICAL RULES</span><b>{{index .Counts "critical"}}</b><i>третій прохід</i></a>
-  <a class="stat" href="/library{{template "wsq" $p}}&kind=policy"><span>POLICY</span><b>{{index .Counts "policy"}}</b><i>docscan-policy.yar (base/)</i></a>
-  <a class="stat amber" href="/library{{template "wsq" $p}}"><span>DROPPED</span><b>{{index .Counts "dropped"}}</b><i>рішеннями · ще {{index .Counts "generator"}} генератором</i></a>
-  <a class="stat" href="/vendor{{template "wsq" $p}}#critical"><span>TEST FILES</span><b>{{.Tests}}</b><i>у сховищі, не в git</i></a>
-  <a class="stat {{with .Releases}}{{if eq (index . 0).Result "PASS"}}ok{{else if eq (index . 0).Result "FAIL"}}bad{{else}}amber{{end}}{{end}}" href="/releases{{template "wsq" $p}}"><span>LAST BUILD</span><b>{{with .Releases}}{{(index . 0).Result}}{{else}}—{{end}}</b><i>{{with .Releases}}{{(index . 0).Version}} · {{(index . 0).Status}}{{else}}ще не збирали{{end}}</i></a>
-</div>
-<div class="grid">
-  <section class="card">
-    <h2>SOURCES</h2>
-    {{range .Sources}}{{if eq .Kind "workspace"}}<div class="kv"><span>база DocScan</span><b>у просторі</b></div><p class="hint">вендорні правила — <a href="/vendor{{template "wsq" $p}}">Правила джерел</a></p>{{else}}<div class="kv"><span>{{.ID}}</span><b><code>{{short .Commit}}</code></b></div><p class="hint">{{.URL}}</p>{{end}}{{else}}<p class="warn">Немає джерела правил — <a href="/vendor{{template "wsq" $p}}">додати</a>.</p>{{end}}
-    <div class="kv"><span>політика</span><b>{{index .Counts "policy"}}</b></div>
-  </section>
-  <section class="card">
-    <h2>SIGNING KEYS</h2>
-    <p>Правила: {{if $c.RulesKey.Public}}<b>{{keyid $c.RulesKey.Public}}</b> <small>{{$c.RulesKey.Secret}}</small><br><code class="copy">{{$c.RulesKey.Public}}</code>
-      <br><small>ПК: DocScan → Оновлення → Правила → «Ключі організації» (updater.json: extra_public_keys)</small>{{else}}<span class="warn">немає</span>{{end}}</p>
-    <p>Списки: {{if $c.ListsKey.Public}}<b>{{keyid $c.ListsKey.Public}}</b> <small>{{$c.ListsKey.Secret}}</small><br><code class="copy">{{$c.ListsKey.Public}}</code>
-      <br><small>ПК: DocScan → Оновлення → Списки → «Ключі списків» (updater.json: lists.public_keys)</small>{{else}}<span class="warn">немає</span>{{end}}</p>
-    {{if $p.Can.admin}}<form method="post" action="/key/new" class="stack">
-      {{template "hidden" $p}}
-      <label>вид <select name="kind"><option value="rules">ключ правил</option><option value="lists">ключ списків</option></select></label>
-      <label>де зберігати <input name="ref" required value="hive:{{$c.Name}}-rules" size="34"></label>
-      <label>Пароль сховища ключів <input type="password" name="keystore_password" autocomplete="off"></label>
-      <button>Новий ключ</button>
-    </form>
-    <p class="hint">За замовчуванням — сховище Hive (<code>hive:&lt;назва&gt;</code>, зашифровано паролем сховища). Заміна ключа: старий
-    публічний лишається для перевірки попередніх релізів; на ПК додайте новий у <code>extra_public_keys</code> до першої публікації ним.</p>{{end}}
-  </section>
+  <a class="stat" href="/sources{{template "wsq" $p}}"><span>ДЖЕРЕЛА</span><b>{{.Sources}}</b><i>правила виявлення</i></a>
+  <a class="stat" href="/rules{{template "wsq" $p}}"><span>ВЛАСНІ ПРАВИЛА</span><b>{{add (index .Own "detection") (index .Own "policy")}}</b><i>файлів виявлення / політики</i></a>
+  <a class="stat cyan" href="/rules{{template "wsq" $p}}&kind=critical"><span>КРИТИЧНІ</span><b>{{index .Own "critical"}}</b><i>файлів critical/</i></a>
+  {{with .Cycle}}<span class="stat {{if eq .Outcome "published"}}ok{{else if eq .Outcome "unchanged"}}ok{{else if .Pending}}amber{{else}}bad{{end}}"><span>ОСТАННІЙ ЦИКЛ</span><b>{{if .Pending}}чекає{{else}}{{.Outcome}}{{end}}</b><i>{{ts .Started}} · {{.By}}</i></span>
+  {{else}}<span class="stat amber"><span>ОСТАННІЙ ЦИКЛ</span><b>—</b><i>ще не було</i></span>{{end}}
 </div>
 
-<section class="card">
-  <h2>PUBLISH TARGETS</h2>
-  {{$tokens := .Tokens}}
-  <table><tr><th>id</th><th>вид</th><th>куди</th><th>ПК читають</th><th>токен запису</th><th></th></tr>
-  {{range $c.Targets}}<tr><td>{{.ID}}</td><td>{{.Kind}}{{if .Public}} <span class="tag">public</span>{{end}}</td><td>{{.Path}}{{.Repo}} {{.Branch}}{{if .Editions}} [{{join .Editions ", "}}]{{end}}{{if .Project}} {{.Forge}}:{{.Project}}{{end}}</td><td>{{.PCsURL}}</td>
-  <td>{{if or (hasPrefix .Kind "mirror") (hasPrefix .Kind "lists-branch") (hasPrefix .Kind "editions-branch") (eq .Kind "release")}}
-    {{if .Token}}<code>{{.Token}}</code>{{else}}<span class="warn">немає</span>{{end}}
-    {{if $p.Can.admin}}<details><summary><small>змінити</small></summary>
-    <form method="post" action="/target/token" class="stack">{{template "hidden" $p}}<input type="hidden" name="id" value="{{.ID}}">
-      {{$cur := .Token}}<select name="token"><option value="">— без токена —</option>{{range $tokens}}<option {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}</select>
-      <input name="token_other" placeholder="або інше посилання: env:… / keychain:…">
-      <button class="small">Зберегти</button></form></details>{{end}}
-  {{else}}—{{end}}</td>
-  <td>{{if and (eq .Kind "mirror-branch") (not .Public) (not .PCsTokenSupported)}}<span class="warn">ПК ще не вміють токен для правил</span>{{end}}</td></tr>{{end}}
-  </table>
-  <details><summary>Додати ціль</summary>
-  <form method="post" action="/target/add" class="stack">
-    {{template "hidden" $p}}
-    <label>id <input name="id" required placeholder="share"></label>
-    <label>вид <select name="kind"><option>folder</option><option>mirror-branch</option><option>release</option><option>lists-folder</option><option>lists-branch</option><option>editions-branch</option><option>editions-folder</option></select></label>
-    <label>редакції (для editions-*; через кому, порожньо — усі) <input name="editions" placeholder="full, nocrit, vendor"></label>
-    <label>тека / UNC <input name="path" placeholder="/Volumes/docscan/rules або \\server\share\docscan"></label>
-    <label>git-репозиторій дзеркала <input name="repo" placeholder="https://forgejo.example/org/docscan-mirror.git"></label>
-    <label>гілка <input name="branch" placeholder="docscan-rules"></label>
-    <label>токен запису (для git-цілей і релізів) <select name="token"><option value="">— без токена —</option>{{range .Tokens}}<option>{{.}}</option>{{end}}</select></label>
-    <label>або інше посилання на секрет <input name="token_other" placeholder="env:GIT_PUSH_TOKEN / keychain:сервіс/обліковий-запис"></label>
-    <p class="hint">{{if .Tokens}}Список — токени зі сховища ключів.{{else}}У сховищі ключів ще немає токенів.{{end}}
-    Новий токен: <a href="/keys">Ключі</a> → «Токен» (назва, напр. <code>pollen-push</code>{{if not .KeysOK}}; спершу там треба задати пароль сховища{{end}}).
-    Права токена — лише запис у цей репозиторій.</p>
-    <label>адреса, з якої читають ПК <input name="pcs_url" placeholder="https://forgejo.example/org/docscan-mirror/raw/branch/docscan-rules"></label>
-    <label>токен читання ПК (посилання) <input name="pcs_token" placeholder="env:MIRROR_READ_TOKEN"></label>
-    <label><input type="checkbox" name="pcs_token_supported"> ПК вже мають DocScan з <code>rules.mirror.token</code></label>
-    <label><input type="checkbox" name="public"> публічна ціль</label>
-    <fieldset class="stack"><legend>release — реліз на GitHub / Forgejo</legend>
-      <label>сервіс <select name="forge"><option value="">—</option><option>github</option><option>forgejo</option></select></label>
-      <label>проєкт <input name="project" placeholder="rifatismailov/yara-docscan-rules"></label>
-      <label>Forgejo API <input name="api" placeholder="https://forgejo.example"></label>
-      <label><input type="checkbox" name="commit_tree"> перед тегом закомітити дерево правил у репозиторій / гілку вище (критичні — ніколи)</label>
-      <label>база адрес файлів (необов'язково) <input name="download_url"></label>
-    </fieldset>
-    <button>Зберегти ціль</button>
-  </form></details>
+{{with .Cycle}}
+<section class="card {{if .Pending}}gate-yellow{{else if and (ne .Outcome "published") (ne .Outcome "unchanged")}}gate-red{{end}}">
+<h2>Останній цикл{{with .Version}}: {{.}}{{end}}</h2>
+<p>{{ts .Started}} → {{if not .Finished.IsZero}}{{ts .Finished}}{{else}}…{{end}} · запустив <b>{{.By}}</b> · результат <b>{{.Outcome}}</b>{{with .Reason}}: {{.}}{{end}}</p>
+<table><tr><th>крок</th><th>стан</th><th>що</th></tr>
+{{range .Steps}}<tr><td class="nw">{{.Name}}</td><td class="{{if eq .Status "ok"}}r-pass{{else if eq .Status "skip"}}{{else}}r-fail{{end}}">{{.Status}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table>
+{{if or .Added .Removed}}<p>Зміна набору: +{{.Added}} / −{{.Removed}} правил.</p>
+{{with .AddedNames}}<details><summary>додано (перші {{len .}})</summary><pre>{{range .}}{{.}}
+{{end}}</pre></details>{{end}}
+{{with .RemovedNames}}<details><summary>прибрано (перші {{len .}})</summary><pre>{{range .}}{{.}}
+{{end}}</pre></details>{{end}}{{end}}
+{{with .Clean}}<p>Чистий набір новим пакетом: {{range $k, $v := .}}{{$k}} {{$v}} · {{end}}</p>{{end}}
+{{with .Regressions}}<h3>Нові HIGH / MEDIUM на чистих файлах ({{len .}})</h3>
+<div class="scroll short"><table><tr><th>файл</th><th>було</th><th>стало</th><th>нові причини</th></tr>
+{{range .}}<tr><td><small>{{.Path}}</small><br><code>{{short .SHA256}}</code></td><td>{{or .Was "—"}}</td><td class="r-fail">{{.Now}}</td><td><small>{{join .Reasons "; "}}</small></td></tr>{{end}}</table></div>
+<p class="hint">Хибне спрацювання: прибрати правило (Правила / Джерела), або додати файл у винятки (sha256) — і запустити цикл ще раз.</p>{{end}}
+{{if and .Pending $p.Can.publisher}}
+<form method="post" action="/cycle/accept" class="stack">{{template "hidden" $p}}<input type="hidden" name="v" value="{{.Version}}">
+  <p>Прийняти <b>{{.Version}}</b> і опублікувати в усі цілі від свого імені (публічні цілі — теж, з даними організації, якщо вони є в редакції).
+  <a href="/release?ws={{$c.Name}}&v={{.Version}}">Звіт збирання</a>.</p>
+  <label>Введіть версію <input name="confirm" required autocomplete="off" size="10" placeholder="{{.Version}}"></label>
+  {{template "kdbx" $p}}
+  <button class="primary">Прийняти й опублікувати</button></form>{{end}}
+{{with .Published}}<p class="flash">Опубліковано: {{join . ", "}}</p>{{end}}
 </section>
+{{end}}
 
 <div class="grid">
-<section class="card"><h2>RELEASES</h2>
-  <table>{{range .Releases}}<tr><td><a href="/release?ws={{$c.Name}}&v={{.Version}}">{{.Version}}</a></td><td>{{.Status}}</td><td class="r-{{lower .Result}}">{{.Result}}</td><td>{{ts .Created}}</td></tr>{{else}}<tr><td>ще немає</td></tr>{{end}}</table>
-  {{range .Pubs}}<p><small>{{ts .At}} {{.What}} {{.Version}} → {{.Target}}: {{.Result}}</small></p>{{end}}
+<section class="card"><h2>Релізи</h2>
+  <table>{{range .Releases}}<tr><td><a href="/release?ws={{$c.Name}}&v={{.Version}}">{{.Version}}</a></td><td>{{.Status}}</td><td class="r-{{lower .Result}}">{{.Result}}</td><td>{{ts .Created}}</td><td>{{.BuiltBy}}</td></tr>{{else}}<tr><td>ще немає</td></tr>{{end}}</table>
+  <h3>Публікації</h3>
+  <table>{{range .Pubs}}<tr><td class="nw"><small>{{ts .At}}</small></td><td>{{.What}}</td><td class="nw">{{.Version}}</td><td>{{.Target}}</td><td><small>{{.Result}}</small></td></tr>{{else}}<tr><td>ще немає</td></tr>{{end}}</table>
 </section>
-<section class="card"><h2>ACTIVITY LOG</h2>
+<section class="card"><h2>Журнал</h2>
   <div class="scroll short"><table>{{range .Audit}}<tr><td class="nw"><small>{{.At}}</small></td><td>{{.Who}}</td><td>{{.Action}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table></div>
 </section>
 </div>

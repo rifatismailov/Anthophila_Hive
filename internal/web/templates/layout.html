@@ -12,20 +12,11 @@
   </form>
   {{if .WS}}
   <nav class="menu">
-    <div class="grp">operations</div>
-    <a href="/{{template "wsq" .}}" {{if eq .Path "/"}}class="on"{{end}}>▣ Огляд</a>
-    <a href="/vendor{{template "wsq" .}}" {{if or (eq .Path "/vendor") (eq .Path "/sources")}}class="on"{{end}}>◇ Правила джерел</a>
-    <a href="/library{{template "wsq" .}}" {{if or (eq .Path "/library") (eq .Path "/rule")}}class="on"{{end}}>▤ Бібліотека</a>
-    <a href="/dupes{{template "wsq" .}}" {{if eq .Path "/dupes"}}class="on"{{end}}>⧉ Дублікати</a>
-    <div class="grp">control</div>
+    <a href="/{{template "wsq" .}}" {{if or (eq .Path "/") (eq .Path "/release") (eq .Path "/publish")}}class="on"{{end}}>▣ Стан</a>
+    <a href="/sources{{template "wsq" .}}" {{if or (hasPrefix .Path "/sources") (eq .Path "/report")}}class="on"{{end}}>◇ Джерела</a>
+    <a href="/rules{{template "wsq" .}}" {{if hasPrefix .Path "/rules"}}class="on"{{end}}>▤ Правила</a>
     <a href="/lists{{template "wsq" .}}" {{if hasPrefix .Path "/lists"}}class="on"{{end}}>☰ Винятки</a>
-    <a href="/releases{{template "wsq" .}}" {{if or (eq .Path "/releases") (eq .Path "/release") (eq .Path "/publish")}}class="on"{{end}}>⬢ Релізи</a>
-    <a href="/editions{{template "wsq" .}}" {{if hasPrefix .Path "/editions"}}class="on"{{end}}>◈ Редакції</a>
-    <div class="grp">system</div>
-    <a href="/settings{{template "wsq" .}}" {{if eq .Path "/settings"}}class="on"{{end}}>⚙ Налаштування</a>
-    <a href="/keys{{template "wsq" .}}" {{if eq .Path "/keys"}}class="on"{{end}}>⚿ Ключі</a>
-    {{if .Can.admin}}<a href="/users" {{if eq .Path "/users"}}class="on"{{end}}>☷ Користувачі</a>{{end}}
-    <a href="/docs{{template "wsq" .}}" {{if eq .Path "/docs"}}class="on"{{end}}>? Документація</a>
+    <a href="/settings{{template "wsq" .}}" {{if or (eq .Path "/settings") (eq .Path "/keys") (eq .Path "/users")}}class="on"{{end}}>⚙ Налаштування</a>
   </nav>
   {{end}}
   <div class="sysbox">
@@ -44,7 +35,7 @@
   <div class="pills">
     {{if .WS}}<span class="pill {{if eq .WS.Cfg.Visibility "public"}}cyan{{else}}amber{{end}}">{{.WS.Cfg.Visibility}}</span>
     {{if .WS.Cfg.FourEyes}}<span class="pill ok">four-eyes</span>{{end}}{{end}}
-    {{if ne .Path "/docs"}}<a class="pill help" href="/docs{{template "wsq" .}}#{{docAnchor .Path}}">? довідка</a>{{end}}
+    <a class="pill help" href="/docs{{template "wsq" .}}{{if ne .Path "/docs"}}#{{docAnchor .Path}}{{end}}">? документація</a>
     <span class="clock">{{utc .Now}}</span>
   </div>
 </header>
@@ -65,7 +56,7 @@
 
 {{define "kdbx"}}{{if .Keystore}}<label>Пароль сховища ключів (лише на цю дію) <input type="password" name="keystore_password" autocomplete="off"></label>{{end}}{{if .KeePass}}<label>Пароль бази KeePassXC (лише на цю дію) <input type="password" name="kdbx_password" autocomplete="off"></label>{{end}}{{end}}
 
-{{define "error"}}{{template "head" .}}<p><a href="/{{template "wsq" .}}">← до огляду</a> · поверніться кнопкою «Назад» браузера, щоб виправити форму</p>{{template "foot" .}}{{end}}
+{{define "error"}}{{template "head" .}}<p><a href="/{{template "wsq" .}}">← до стану</a> · поверніться кнопкою «Назад» браузера, щоб виправити форму</p>{{template "foot" .}}{{end}}
 
 {{define "welcome"}}{{template "head" .}}
 <h1>Робочий простір</h1>
@@ -90,5 +81,5 @@
 {{if .SeedOnce}}<p class="error">СЕКРЕТ показано один раз і Hive його не зберігає. Покладіть його зараз у <code>{{.Ref}}</code>:</p><pre class="secret">{{.SeedOnce}}</pre>
 {{else}}<p class="flash">Секрет записано в <code>{{.Ref}}</code>.</p>{{end}}
 {{end}}
-<p><a href="/{{template "wsq" .}}">← до огляду</a></p>
+<p><a href="/{{template "wsq" .}}">← до стану</a></p>
 {{template "foot" .}}{{end}}

@@ -1,24 +1,3 @@
-{{define "releases"}}{{template "head" .}}
-{{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}
-<h1>Релізи («мед»)</h1>
-<section class="card"><h2>Зібрати кандидата</h2>
-<p>Наступна версія: <b>{{.Next}}</b>{{if .Floor}} (більша за {{.Floor}}){{end}}. Під час збирання Hive ще звіряється з версіями на цілях.</p>
-{{if .NextErr}}<p class="error">{{.NextErr}}</p>{{end}}
-<form method="post" action="/build" class="row">{{template "hidden" $p}}
-  <select name="bump"><option value="patch">patch</option><option value="minor">minor</option><option value="major">major</option></select>
-  <label><input type="checkbox" name="offline"> не читати версії на цілях</label>
-  {{template "kdbx" $p}}
-  <button class="primary">Зібрати, підписати, перевірити</button></form>
-<p class="hint">Пакет у форматі cirun rules-release; підпис ключем простору; контракт DocScan (той самий код, що на ПК: підпис, кожен файл, VERSION.txt, critical/, компіляція yarac / yara); tests/match і tests/no-match критичних правил.</p>
-</section>
-<div class="scroll short"><table><tr><th>версія</th><th>стан</th><th>перевірка</th><th>зібрано</th><th>файлів</th><th>ключ</th><th>коміт простору</th></tr>
-{{range .Releases}}<tr><td><a href="/release?ws={{$ws}}&v={{.Version}}">{{.Version}}</a></td><td>{{.Status}}</td><td class="r-{{lower .Result}}">{{.Result}}</td><td>{{ts .Created}}</td><td>{{.Files}}</td><td>{{.KeyID}}</td><td><code>{{short .WSCommit}}</code></td></tr>{{end}}</table></div>
-<h2>Публікації</h2>
-<div class="scroll"><table><tr><th>коли</th><th>що</th><th>версія / serial</th><th>ціль</th><th>куди</th><th>хто</th><th>результат</th></tr>
-{{range .Pubs}}<tr><td class="nw">{{ts .At}}</td><td>{{.What}}</td><td class="nw">{{.Version}}</td><td class="nw">{{.Target}}</td><td class="loc"><small>{{.Location}}</small></td><td>{{.By}}</td><td>{{.Result}}</td></tr>{{end}}</table></div>
-{{end}}
-{{template "foot" .}}{{end}}
-
 {{define "report"}}
 <table class="findings">{{range .Checks}}<tr class="{{lower (printf "%s" .Status)}}"><td>{{.Status}}</td><td>{{.ID}}</td><td>{{.Title}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table>
 <p>Результат: <b>{{.Result}}</b></p>
@@ -55,7 +34,7 @@
 <td>{{if and .Rules (eq .Result "PASS") $p.Can.publisher}}<small><a href="/release/download?ws={{$ws}}&amp;v={{$.Data.Rel.Version}}&amp;edition={{.ID}}&amp;file=DocScan-rules-bundle.zip">bundle</a> ·
 <a href="/release/download?ws={{$ws}}&amp;v={{$.Data.Rel.Version}}&amp;edition={{.ID}}&amp;file=mirror">для теки</a></small>{{end}}</td></tr>{{end}}
 </table>
-<p class="hint">Списки редакцій підписуються під час публікації (поточні робочі копії). Склад і назви — на сторінці <a href="/editions{{template "wsq" $p}}">Редакції</a>.</p>
+<p class="hint">Списки редакцій підписуються під час публікації (поточні робочі копії). Склад редакцій фіксований: full (усе), nocrit (без критичних), vendor (лише правила джерел).</p>
 </section>{{end}}
 {{if and (eq .Rel.Result "PASS") $p.Can.publisher}}<section class="card"><h2>Завантажити на свій ПК</h2>
 <p><b>Встановити на одному ПК вручну</b> — один файл:</p>

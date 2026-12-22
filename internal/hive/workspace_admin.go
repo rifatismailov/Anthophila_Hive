@@ -4,12 +4,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/dupes"
+	"github.com/rifatismailov/Anthophila_Hive/internal/gitx"
 	"github.com/rifatismailov/Anthophila_Hive/internal/publish"
+	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 	"github.com/rifatismailov/Anthophila_Hive/internal/yaraparse"
 )
@@ -314,4 +319,66 @@ func (g DupGroup) Resolved() bool {
 		return false
 	}
 	return len(g.Members)-len(g.Dropped) <= 1
+}
+
+var hhmmRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// SetAuto — налаштування щоденного циклу (Налаштування → Автоматика).
+func (a *App) SetAuto(w *workspace.WS, c workspace.AutoConfig, who string) error {
+	if c.Schedule != "" && !hhmmRe.MatchString(c.Schedule) {
+		return fmt.Errorf("schedule %q: HH:MM (server time)", c.Schedule)
+	}
+	if c.MaxRuleChange < 0 {
+		return fmt.Errorf("rule change limit must be 0 (default %d) or more", workspace.DefaultMaxRuleChange)
+	}
+	if c.CleanSet != "" && !filepath.IsAbs(c.CleanSet) {
+		return fmt.Errorf("clean set %q: an absolute folder on the server", c.CleanSet)
+	}
+	if c.CleanRepo != "" {
+		if c.CleanSet == "" {
+			return fmt.Errorf("the clean set repository needs a folder to update (clean set)")
+		}
+		if err := gitx.CheckURL(c.CleanRepo); err != nil {
+			return err
+		}
+	}
+	if c.CleanToken != "" {
+		if _, err := secrets.Parse(c.CleanToken); err != nil {
+			return err
+		}
+	}
+	w.Cfg.Auto = c
+	if err := w.SaveConfig(); err != nil {
+		return err
+	}
+	d := fmt.Sprintf("auto enabled=%v at %s limit %d clean %q", c.Enabled, c.At(), c.Limit(), c.CleanSet)
+	a.DB.Audit(w.Cfg.Name, who, "settings", d)
+	seclog.Log(seclog.Event{Event: "settings.auto", Severity: seclog.Medium, Outcome: "success", User: who, Detail: w.Cfg.Name + ": " + d})
+	return a.commit(w, "auto: "+d, who)
+}
+
+// SetAutoAck — дозволити (on) чи заборонити щоденному циклу публікувати в ПУБЛІЧНУ ціль редакцій дані організації.
+func (a *App) SetAutoAck(w *workspace.WS, id string, on bool, who string) error {
+	t, err := w.Target(id)
+	if err != nil {
+		return err
+	}
+	if !IsEditionsTarget(*t) {
+		return fmt.Errorf("target %s: auto_ack is for editions targets", id)
+	}
+	for i := range w.Cfg.Targets {
+		if w.Cfg.Targets[i].ID == id {
+			w.Cfg.Targets[i].AutoAck = ""
+			if on {
+				w.Cfg.Targets[i].AutoAck = who + " " + time.Now().UTC().Format("2006-01-02")
+			}
+		}
+	}
+	if err := w.SaveConfig(); err != nil {
+		return err
+	}
+	d := fmt.Sprintf("target %s auto_ack=%v", id, on)
+	a.DB.Audit(w.Cfg.Name, who, "settings", d)
+	seclog.Log(seclog.Event{Event: "settings.auto_ack", Severity: seclog.High, Outcome: "success", User: who, Detail: w.Cfg.Name + ": " + d})
+	return a.commit(w, d, who)
 }

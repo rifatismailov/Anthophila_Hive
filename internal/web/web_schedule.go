@@ -32,7 +32,7 @@ func (s *Server) forgeCheck(w http.ResponseWriter, r *http.Request) {
 	if isNew {
 		msg = "YARA-Forge " + rel.Tag + ": новий реліз забрано в дзеркало"
 	}
-	s.back(w, r, "/vendor", msg)
+	s.back(w, r, "/sources", msg)
 }
 
 // forgeFile — файл релізу YARA-Forge з дзеркала Hive (вхід для збирання правил).

@@ -54,8 +54,9 @@ var outDirRe = regexp.MustCompile(`^(general|maldoc)(/[a-z0-9._-]+)?$`)
 
 // AddVendorSource — нове джерело: git (pin — останній коміт гілки за замовчуванням) або zip-реліз
 // (release:<тег>, URL файлу). what — що брати: шляхи .yar у джерелі або шаблони (* ?), по одному в рядку;
-// outDir — general (exe / dll / скрипти) або maldoc (документи: тег docscan_doc).
-func (a *App) AddVendorSource(w *workspace.WS, s vendor.Source, outDir string, what []string, who string) (int, error) {
+// outDir — general (exe / dll / скрипти) або maldoc (документи: тег docscan_doc); license — файл ліцензії в джерелі
+// (іде в пакет як LICENSE-<джерело>; порожньо — без нього).
+func (a *App) AddVendorSource(w *workspace.WS, s vendor.Source, outDir string, what []string, license, who string) (int, error) {
 	cfg, sel, err := w.Vendor()
 	if err != nil {
 		return 0, err
@@ -124,6 +125,12 @@ func (a *App) AddVendorSource(w *workspace.WS, s vendor.Source, outDir string, w
 	}
 	if len(add) == 0 {
 		return 0, fmt.Errorf("say what to take: rule files or patterns (one per line), e.g. yara/*.yar")
+	}
+	if license = strings.TrimSpace(license); license != "" {
+		if _, err := os.Stat(filepath.Join(tree, filepath.FromSlash(license))); err != nil || strings.Contains(license, "..") {
+			return 0, fmt.Errorf("%s: no license file %q in the source", s.Name, license)
+		}
+		cfg.Licenses = append(cfg.Licenses, [2]string{s.Name, license})
 	}
 	cfg.Sources = append(cfg.Sources, s)
 	if err := w.SaveVendorConfig(cfg); err != nil {

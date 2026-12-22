@@ -1,0 +1,109 @@
+{{define "settings"}}{{template "head" .}}
+{{$p := .}}{{$c := .WS.Cfg}}{{with .Data}}
+<h1>Налаштування {{$c.Name}}</h1>
+<p class="row"><a class="button" href="/keys{{template "wsq" $p}}">⚿ Ключі й токени</a>{{if $p.Can.admin}} <a class="button" href="/users">☷ Користувачі</a>{{end}} <a class="button" href="/profile">Мій профіль</a></p>
+
+<section class="card" id="auto"><h2>Автоматика</h2>
+<form method="post" action="/settings/auto" class="stack">{{template "hidden" $p}}
+  <label><input type="checkbox" name="enabled" {{if $c.Auto.Enabled}}checked{{end}}> щоденний цикл: оновити джерела, зібрати, перевірити, опублікувати, якщо все зелене</label>
+  <label>о котрій (час сервера, HH:MM) <input name="schedule" value="{{$c.Auto.Schedule}}" placeholder="03:00" size="6"></label>
+  <label>стоп, якщо за цикл додалося або зникло більше правил, ніж <input name="max_rule_change" value="{{if $c.Auto.MaxRuleChange}}{{$c.Auto.MaxRuleChange}}{{end}}" placeholder="200" size="6"></label>
+  <label>чистий набір — тека на сервері (документи й exe / dll з чистої Windows) <input name="clean_set" value="{{$c.Auto.CleanSet}}" size="50" placeholder="/srv/hive/clean-set"></label>
+  <label>git-репозиторій чистого набору (необов'язково; оновлюється в теку щоциклу) <input name="clean_set_repo" value="{{$c.Auto.CleanRepo}}" size="50"></label>
+  <label>токен читання цього репозиторію <select name="clean_set_token"><option value="">— без токена —</option>{{range .Tokens}}<option {{if eq . $c.Auto.CleanToken}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  {{if $p.Can.admin}}<button>Зберегти</button>{{end}}</form>
+<p class="hint">Новий HIGH / MEDIUM на чистому файлі (порівняно з опублікованим релізом), обсяг зміни понад межу, «чотири ока» або публічна ціль з
+даними організації без дозволу — цикл зупиняється, людина приймає реліз на сторінці Стан. Без DocScan yara нічого не публікується.</p>
+<p>Ключ правил для розкладу: {{if .RulesAuto}}<span class="ok">дозволено</span>{{else}}<span class="warn">не дозволено</span>{{end}} ·
+ключ списків: {{if .ListsAuto}}<span class="ok">дозволено</span>{{else}}<span class="warn">не дозволено</span>{{end}}
+— <a href="/keys{{template "wsq" $p}}">Ключі</a> («дозволити розкладу»: пароль сховища один раз; «заборонити» — відкликати). Кожен підпис — подія журналу безпеки.</p>
+</section>
+
+<section class="card"><h2>Ключі підпису</h2>
+<p>Правила: {{if $c.RulesKey.Public}}<b>{{keyid $c.RulesKey.Public}}</b> <small>{{$c.RulesKey.Secret}}</small><br><code class="copy">{{$c.RulesKey.Public}}</code>{{else}}<span class="warn">немає</span>{{end}}</p>
+<p>Списки: {{if $c.ListsKey.Public}}<b>{{keyid $c.ListsKey.Public}}</b> <small>{{$c.ListsKey.Secret}}</small><br><code class="copy">{{$c.ListsKey.Public}}</code>{{else}}<span class="warn">немає</span>{{end}}</p>
+<p class="hint">Ключ правил вбудовано в DocScan (довіра лише для правил); ключ списків — <code>lists.public_keys</code> на ПК.</p>
+{{if $p.Can.admin}}<details><summary>Новий ключ</summary><form method="post" action="/key/new" class="stack">{{template "hidden" $p}}
+  <label>вид <select name="kind"><option value="rules">ключ правил</option><option value="lists">ключ списків</option></select></label>
+  <label>де зберігати <input name="ref" required value="hive:{{$c.Name}}-rules" size="34"></label>
+  <label>Пароль сховища ключів <input type="password" name="keystore_password" autocomplete="off"></label>
+  <button>Новий ключ</button></form>
+<p class="hint">Заміна ключа правил потребує нового DocScan з цим ключем: старий публічний лишається для перевірки попередніх релізів.</p></details>{{end}}
+</section>
+<section class="card"><h2>Версія на ПК</h2>
+<form method="post" action="/settings/floor" class="row">{{template "hidden" $p}}
+<label>Офіційна версія правил, що вже стоїть на ПК: <input name="floor" value="{{$c.VersionFloor}}" placeholder="v1.0.0"></label><button>Зберегти</button></form>
+<p class="hint">ПК ставлять лише новішу версію: перша власна версія простору буде більшою за цю і за все, що вже лежить на цілях.</p></section>
+
+{{if $p.Can.admin}}<section class="card"><h2>Експорт / імпорт простору</h2>
+<form method="post" action="/ws/export" class="row">{{template "hidden" $p}}<button>Завантажити архів простору</button></form>
+<form method="post" action="/ws/import" enctype="multipart/form-data" class="row">{{template "hidden" $p}}
+  <input type="file" name="archive" accept=".gz,.tgz" required><button>Імпортувати архів простору</button></form>
+<p class="hint">Перенесення на інший Hive: база DocScan, джерела, вибір, DROP / INFO, власні правила, критичні правила,
+винятки, тести з файлами. Ключі, секрети й цілі не переносяться. Містить дані організації (адреси шар, критичні правила, тестові документи) — не в git
+і не поштою; після імпорту видаліть.</p></section>{{end}}
+
+<section class="card" id="targets"><h2>Цілі публікації</h2>
+{{$tokens := .Tokens}}
+<table><tr><th>id</th><th>вид</th><th>куди</th><th>токен запису</th><th>цикл</th><th></th></tr>
+{{range $c.Targets}}<tr><td>{{.ID}}</td><td>{{.Kind}}{{if .Public}} <span class="tag">public</span>{{end}}</td>
+<td><small>{{.Path}}{{.Repo}} {{.Branch}}{{if .Editions}} [{{join .Editions ", "}}]{{end}}{{if .Project}} {{.Forge}}:{{.Project}}{{end}}</small>{{with .PCsURL}}<br><small>ПК: {{.}}</small>{{end}}</td>
+<td>{{if or (hasPrefix .Kind "mirror") (hasPrefix .Kind "lists-branch") (hasPrefix .Kind "editions-branch") (eq .Kind "release")}}
+  {{if .Token}}<code>{{.Token}}</code>{{else}}<span class="warn">немає</span>{{end}}
+  {{if $p.Can.admin}}<details><summary><small>змінити</small></summary>
+  <form method="post" action="/target/token" class="stack">{{template "hidden" $p}}<input type="hidden" name="id" value="{{.ID}}">
+    {{$cur := .Token}}<select name="token"><option value="">— без токена —</option>{{range $tokens}}<option {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <input name="token_other" placeholder="або інше посилання: env:… / keychain:…">
+    <button class="small">Зберегти</button></form></details>{{end}}
+{{else}}—{{end}}</td>
+<td>{{if and .Public (hasPrefix .Kind "editions-")}}{{if .AutoAck}}<span class="ok">без людини</span><br><small>{{.AutoAck}}</small>
+  {{if $p.Can.admin}}<form method="post" action="/target/autoack">{{template "hidden" $p}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="on" value="0"><button class="small">публікує людина</button></form>{{end}}
+  {{else}}<small>публікує людина (дані організації)</small>
+  {{if $p.Can.admin}}<details><summary><small>дозволити циклу</small></summary><form method="post" action="/target/autoack" class="stack">{{template "hidden" $p}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="on" value="1">
+  <p class="hint">Цикл публікуватиме в цю ПУБЛІЧНУ ціль усе, що є в її редакціях (критичні правила, власні правила, винятки), без підтвердження.</p>
+  <label>Введіть id цілі <input name="confirm" required autocomplete="off" placeholder="{{.ID}}"></label><button class="small danger">Дозволити</button></form></details>{{end}}{{end}}
+{{else}}<small>автоматично</small>{{end}}</td>
+<td>{{if $p.Can.admin}}<form method="post" action="/target/delete">{{template "hidden" $p}}<input type="hidden" name="id" value="{{.ID}}"><button class="small">прибрати</button></form>{{end}}</td></tr>
+{{else}}<tr><td colspan="6">цілей ще немає</td></tr>{{end}}</table>
+{{if $p.Can.admin}}<details><summary>Додати ціль</summary>
+<form method="post" action="/target/add" class="stack">{{template "hidden" $p}}
+  <label>id <input name="id" required placeholder="pollen"></label>
+  <label>вид <select name="kind"><option>editions-branch</option><option>editions-folder</option><option>folder</option><option>mirror-branch</option><option>release</option><option>lists-folder</option><option>lists-branch</option></select></label>
+  <label>редакції (для editions-*; через кому, порожньо — усі: full, nocrit, vendor) <input name="editions" placeholder="full, nocrit, vendor"></label>
+  <label>тека / UNC <input name="path" placeholder="/srv/docscan/editions або \\server\share\docscan"></label>
+  <label>git-репозиторій <input name="repo" placeholder="https://forgejo.example/org/pollen.git"></label>
+  <label>гілка <input name="branch" placeholder="editions"></label>
+  <label>токен запису <select name="token"><option value="">— без токена —</option>{{range .Tokens}}<option>{{.}}</option>{{end}}</select></label>
+  <label>або інше посилання на секрет <input name="token_other" placeholder="env:GIT_PUSH_TOKEN"></label>
+  <label>адреса, з якої читають ПК (rules.mirror.url) <input name="pcs_url"></label>
+  <label>токен читання ПК (посилання) <input name="pcs_token" placeholder="env:MIRROR_READ_TOKEN"></label>
+  <label><input type="checkbox" name="pcs_token_supported"> ПК вже мають DocScan з <code>rules.mirror.token</code></label>
+  <label><input type="checkbox" name="public"> публічна ціль</label>
+  <fieldset class="stack"><legend>release — реліз на GitHub / Forgejo</legend>
+    <label>сервіс <select name="forge"><option value="">—</option><option>github</option><option>forgejo</option></select></label>
+    <label>проєкт <input name="project" placeholder="org/yara-docscan-rules"></label>
+    <label>Forgejo API <input name="api" placeholder="https://forgejo.example"></label>
+    <label><input type="checkbox" name="commit_tree"> перед тегом закомітити дерево правил (критичні — ніколи)</label>
+    <label>база адрес файлів (необов'язково) <input name="download_url"></label>
+  </fieldset>
+  <button>Зберегти ціль</button></form>
+<p class="hint">{{if .Tokens}}Список токенів — зі сховища ключів.{{else}}У сховищі ключів ще немає токенів{{if not .KeysOK}} (спершу задайте пароль сховища){{end}}.{{end}}
+Новий токен — <a href="/keys{{template "wsq" $p}}">Ключі</a> → «Токен». Права токена — лише запис у цей репозиторій.</p></details>{{end}}
+</section>
+
+<section class="card"><h2>Відтворити опублікований реліз</h2>
+<form method="post" action="/reproduce" class="row">{{template "hidden" $p}}<input name="v" required placeholder="v1.0.1"><button>Зібрати заново і звірити кожен файл</button></form>
+{{with .Reproduce}}{{if .Err}}<p class="error">{{.Err}}</p>{{else if .Diff}}<p class="error">{{.Version}} не відтворюється: {{len .Diff}} з {{.Files}} файлів</p><pre>{{range .Diff}}{{.}}
+{{end}}</pre>{{else}}<p class="flash">{{.Version}} відтворюється: усі {{.Files}} файлів мають sha256 підписаного маніфесту</p>{{end}}{{end}}
+</section>
+
+<section class="card"><h2>Перевірити пакет правил</h2>
+<form method="post" action="/verify" class="row">{{template "hidden" $p}}
+<input name="path" required size="50" placeholder="DocScan-rules-bundle.zip, тека релізу або https://…/тека" value="{{.Path}}">
+<input name="newer" size="8" placeholder="vX.Y.Z на цілі"><button>Перевірити (як ПК)</button></form>
+<p class="hint">Ключі: простору і офіційний ключ DocScan.</p>
+{{if .VerifyErr}}<p class="error">{{.VerifyErr}}</p>{{end}}
+{{with .Verify}}{{template "report" .}}{{end}}
+</section>
+{{end}}
+{{template "foot" .}}{{end}}

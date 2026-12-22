@@ -9,151 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rifatismailov/Anthophila_Hive/internal/forge"
-	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
-	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 )
 
-type vendorData struct {
-	Cfg       *vendor.Config
-	Files     int
-	Report    string
-	Update    *hive.VendorUpdate
-	Changes   map[string]int
-	Base      []string // файли бази DocScan у просторі
-	Forge     []forge.Release
-	ForgePin  string
-	NoSources bool
-	Critical  *workspace.CriticalSource
-	CritFiles []string
-	Keys      []string
-}
-
 func (s *Server) vendorRoutes() map[string]func(http.ResponseWriter, *http.Request) {
 	return map[string]func(http.ResponseWriter, *http.Request){
-		"/vendor": s.vendorPage, "/vendor/import": s.vendorImport, "/vendor/update": s.vendorUpdate,
-		"/vendor/pin": s.vendorPin, "/vendor/regenerate": s.vendorRegenerate, "/vendor/history": s.vendorHistory,
-		"/vendor/fetch": s.vendorFetch, "/ws/export": s.wsExport, "/ws/import": s.wsImport,
+		"/ws/export": s.wsExport, "/ws/import": s.wsImport,
 		"/critical/source": s.criticalSource, "/critical/sync": s.criticalSync,
 	}
-}
-
-func (s *Server) vendorPage(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.wsOf(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := vendorData{}
-	var sel []vendor.Selection
-	if d.Cfg, sel, err = ws.Vendor(); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d.Files = len(sel)
-	srcs, _ := ws.Sources()
-	d.NoSources = len(srcs) == 0
-	d.Base = hive.BaseFiles(ws)
-	d.Critical, d.CritFiles = ws.Cfg.CriticalSource, ws.CriticalFiles()
-	for _, e := range s.app.Keys.List() {
-		d.Keys = append(d.Keys, "hive:"+e.Name)
-	}
-	d.Forge, _ = s.app.ForgeMirror().Releases()
-	if d.Cfg != nil {
-		for _, x := range d.Cfg.Sources {
-			if x.Name == "yara-forge" {
-				d.ForgePin = strings.TrimPrefix(x.Pin, "release:")
-			}
-		}
-	}
-	d.Report, _ = s.app.VendorReport(ws)
-	if len(d.Report) > 200000 {
-		d.Report = d.Report[:200000] + "\n… (повний звіт — vendor/report.md у git простору)"
-	}
-	s.render(w, r, "vendor", "Правила джерел", d)
-}
-
-func (s *Server) vendorImport(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	rep, err := s.app.ImportVendor(ws, r.FormValue("script"), r.FormValue("selection"), r.FormValue("from"), who(r), nil)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/vendor", fmt.Sprintf("генератор: %d файлів, %d правил", rep.Files, rep.Rules))
-}
-
-func (s *Server) vendorUpdate(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	u, err := s.app.VendorUpdatePreview(ws, r.FormValue("source"), r.FormValue("ref"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d := vendorData{Update: u, Changes: map[string]int{}}
-	d.Cfg, _, _ = ws.Vendor()
-	for _, c := range u.Changes {
-		d.Changes[c.Status]++
-	}
-	s.render(w, r, "vendor", "Вендорні правила", d)
-}
-
-func (s *Server) vendorPin(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	rep, err := s.app.VendorPin(ws, r.FormValue("source"), r.FormValue("commit"), who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/vendor", fmt.Sprintf("закріплено; згенеровано %d правил", rep.Rules))
-}
-
-func (s *Server) vendorRegenerate(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	rep, err := s.app.VendorRegenerate(ws, "manual", who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/vendor", fmt.Sprintf("згенеровано: %d файлів, %d правил", rep.Files, rep.Rules))
-}
-
-func (s *Server) vendorHistory(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	n, err := s.app.ImportVendorHistory(ws, r.FormValue("repo"), r.FormValue("path"), who(r))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/vendor", fmt.Sprintf("імпортовано версій звіту: %d", n))
-}
-
-func (s *Server) vendorFetch(w http.ResponseWriter, r *http.Request) {
-	ws := s.postWS(w, r)
-	if ws == nil {
-		return
-	}
-	if err := s.app.FetchVendor(ws, r.FormValue("from"), nil); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.back(w, r, "/vendor", "джерела завантажено")
 }
 
 // criticalSource — звідки брати критичні правила (порожній URL — лише ручний імпорт).
@@ -170,7 +33,7 @@ func (s *Server) criticalSource(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.back(w, r, "/vendor", "джерело критичних правил збережено; збирання бере їх звідти щоразу")
+	s.back(w, r, "/rules", "джерело критичних правил збережено; збирання бере їх звідти щоразу")
 }
 
 // criticalSync — забрати критичні правила зараз.
@@ -188,7 +51,7 @@ func (s *Server) criticalSync(w http.ResponseWriter, r *http.Request) {
 	if changed {
 		msg = fmt.Sprintf("критичні правила оновлено: %d файл(ів), %d тестових документів", n, nt)
 	}
-	s.back(w, r, "/vendor", msg)
+	s.back(w, r, "/rules", msg)
 }
 
 // wsExport — архів простору для перенесення на інший Hive (лише адміністратор: у ньому дані організації).
@@ -256,5 +119,5 @@ func (s *Server) wsImport(w http.ResponseWriter, r *http.Request) {
 	if len(skipped) > 0 {
 		msg += " Не перенесено (Hive цього більше не має): " + strings.Join(skipped, "; ")
 	}
-	s.back(w, r, "/vendor", msg)
+	s.back(w, r, "/rules", msg)
 }
