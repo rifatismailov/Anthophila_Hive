@@ -36,7 +36,6 @@ type fakeMirror struct {
 func (f *fakeMirror) Checked() time.Time  { return f.checked }
 func (f *fakeMirror) Check(now time.Time) { f.checked = now; f.n++ }
 
-
 func TestTick(t *testing.T) {
 	day := time.Date(2026, 12, 22, 0, 0, 0, 0, time.Local)
 	c := &fakeCycles{sched: []dto.ScheduleView{
