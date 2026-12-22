@@ -119,25 +119,25 @@ drop:
 old_year: 2016
 info:
   - rule: COD3NYM_Eazfuscator_String_Encryption
-    reason: '.NET protector (Eazfuscator.NET / ConfuserEx / .NET Reactor), not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe (24e5e2f); dropping it lost the only detection of 2 real samples, so INFO keeps the indicator (70bac72)'
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'
   - rule: COD3NYM_Eazfuscator_Code_Virtualization
-    reason: '.NET protector (Eazfuscator.NET / ConfuserEx / .NET Reactor), not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe (24e5e2f); dropping it lost the only detection of 2 real samples, so INFO keeps the indicator (70bac72)'
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'
   - rule: COD3NYM_Confuserex_Packer
-    reason: '.NET protector (Eazfuscator.NET / ConfuserEx / .NET Reactor), not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe (24e5e2f); dropping it lost the only detection of 2 real samples, so INFO keeps the indicator (70bac72)'
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'
   - rule: COD3NYM_Confuserex_Naming_Pattern
-    reason: '.NET protector (Eazfuscator.NET / ConfuserEx / .NET Reactor), not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe (24e5e2f); dropping it lost the only detection of 2 real samples, so INFO keeps the indicator (70bac72)'
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'
   - rule: COD3NYM_Reactor_Indicators
-    reason: '.NET protector (Eazfuscator.NET / ConfuserEx / .NET Reactor), not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe (24e5e2f); dropping it lost the only detection of 2 real samples, so INFO keeps the indicator (70bac72)'
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'
   - rule: FlateDecode_wrong_version
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: JBIG2_wrong_version
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: SUSP_VBA_FileSystem_Access
-    reason: 'a macro exists / generic macro strings: the policy grades macros itself (MACRO_PRESENT / MACRO_AUTOEXEC / MACRO_SUSPICIOUS)'
+    reason: 'a macro exists / generic macro strings: the policy grades macros itself, MACRO_PRESENT / MACRO_AUTOEXEC / MACRO_SUSPICIOUS'
   - rule: SUSP_WordDoc_VBA_Macro_Strings
-    reason: 'a macro exists / generic macro strings: the policy grades macros itself (MACRO_PRESENT / MACRO_AUTOEXEC / MACRO_SUSPICIOUS)'
+    reason: 'a macro exists / generic macro strings: the policy grades macros itself, MACRO_PRESENT / MACRO_AUTOEXEC / MACRO_SUSPICIOUS'
   - rule: Word_2007_XML_Flat_OPC
-    reason: 'container format only (Word 2003/2007 flat XML), not a threat by itself'
+    reason: 'container format only: Word 2003/2007 flat XML, not a threat by itself'
   - rule: embed_wrong_version
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: header_evasion
@@ -145,11 +145,11 @@ info:
   - rule: js_wrong_version
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: macrocheck
-    reason: 'a macro exists / generic macro strings: the policy grades macros itself (MACRO_PRESENT / MACRO_AUTOEXEC / MACRO_SUSPICIOUS)'
+    reason: 'a macro exists / generic macro strings: the policy grades macros itself, MACRO_PRESENT / MACRO_AUTOEXEC / MACRO_SUSPICIOUS'
   - rule: multiple_versions
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: powershell
-    reason: 'bare keyword match (the word powershell anywhere)'
+    reason: 'bare keyword match: the word powershell anywhere'
   - rule: suspicious_author
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: suspicious_creation
@@ -157,11 +157,11 @@ info:
   - rule: suspicious_creator
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: suspicious_embed
-    reason: 'PDF feature the policy grades itself (PDF_EMBEDDED)'
+    reason: 'PDF feature the policy grades itself: PDF_EMBEDDED'
   - rule: suspicious_js
-    reason: 'PDF feature the policy grades itself (PDF_JS*)'
+    reason: 'PDF feature the policy grades itself: PDF_JS*'
   - rule: suspicious_launch_action
-    reason: 'PDF feature the policy grades itself (PDF_LAUNCH)'
+    reason: 'PDF feature the policy grades itself: PDF_LAUNCH'
   - rule: suspicious_producer
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: suspicious_title
