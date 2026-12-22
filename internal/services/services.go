@@ -174,6 +174,7 @@ type Services struct {
 	Accounts   Accounts
 	Keystore   Keystore
 	Mirror     Mirror
+	Security   SecurityLogger
 }
 
 // core — спільна реалізація над hive.App.
@@ -188,7 +189,7 @@ func New(a *hive.App) *Services {
 	c := &core{a: a}
 	return &Services{System: systemSvc{c}, Workspaces: workspacesSvc{c}, Cycles: cyclesSvc{c}, Releases: releasesSvc{c},
 		Sources: sourcesSvc{c}, Rules: rulesSvc{c}, Lists: listsSvc{c}, Settings: settingsSvc{c}, Accounts: accountsSvc{c},
-		Keystore: keystoreSvc{c}, Mirror: mirrorSvc{c}}
+		Keystore: keystoreSvc{c}, Mirror: mirrorSvc{c}, Security: NewSecurityLogger()}
 }
 
 func (c *core) ws(name string) (*workspace.WS, error) { return c.a.WS(name) }

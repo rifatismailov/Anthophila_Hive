@@ -121,17 +121,49 @@ Hive (набори лабораторії, могли містити ШПЗ) н�
 
 ## 8. Моніторинг безпеки (Wazuh)
 
-Hive пише **журнал безпеки** — один рядок на подію, формат syslog з JSON (секретів у ньому немає ніколи):
+Hive пише **журнал безпеки** у форматі NDJSON: одна подія — один об'єкт JSON у рядку, без префікса. Агент Wazuh
+читає його як `<log_format>json</log_format>`.
 
+```json
+{"timestamp":"2026-12-22T14:03:11.482Z","app_name":"anthophila-hive","level":"WARN","event_type":"http.forbidden","user_id":"ivan","client_ip":"10.20.0.15","method":"POST","endpoint":"/users/add","status_code":403,"message":"","metadata":{"severity":"medium","outcome":"failure","workspace":"org","host":"hive"}}
 ```
-Dec  2 10:15:01 hive anthophila-hive: {"ts":"2026-12-02T10:15:01Z","hive_event":"auth.login_failed","severity":"medium","outcome":"failure","srcuser":"ivan","srcip":"10.20.0.15","hive_host":"hive"}
-```
+
+Поля є в кожному рядку:
+
+| поле | що |
+|---|---|
+| `timestamp` | час події, RFC3339 UTC з мілісекундами |
+| `app_name` | завжди `anthophila-hive` |
+| `level` | `INFO`, `WARN` або `CRITICAL` |
+| `event_type` | тип події, наприклад `auth.login_failed`, `http.forbidden` |
+| `user_id` | користувач Hive; порожньо, якщо входу не було |
+| `client_ip` | адреса клієнта; за proxy — остання адреса `X-Forwarded-For` |
+| `method`, `endpoint`, `status_code` | HTTP-запит (endpoint без query); для подій не з HTTP — порожньо і `0` |
+| `message` | що сталося |
+| `metadata` | `severity`, `outcome`, `workspace`, `target`, `host` і додаткові поля |
+
+**Секретів у журналі немає.** Журнал сам очищує кожну подію, навіть якщо код передав зайве:
+
+- значення ключів metadata з `pass`, `token`, `secret`, `totp`, `csrf`, `cookie`, `authorization`, `session`, `key`
+  замінюються на `[REDACTED]`;
+- у тексті прибираються `password=…`, `Bearer …`, токени GitHub / GitLab, JWT, `https://user:pass@` і адреси e-mail;
+- тіла запитів і заголовки не пишуться ніколи.
 
 | змінна | що |
 |---|---|
-| `HIVE_SECLOG` | файл (за замовчуванням `<data>/logs/security.log`; `off` — вимкнено); ротація 50 МБ × 5 |
-| `HIVE_SYSLOG` | `tcp://менеджер:514` або `udp://…` — ще й прямо на syslog-сервер (без агента) |
-| `HIVE_SECLOG_HOST` | ім'я сервера в рядку |
+| `SECURITY_LOG_PATH` | файл журналу. В образі Docker — `/var/log/app/security.json`, без Docker — `<data>/logs/security.json`. `off` вимикає журнал. Ротація 50 МБ × 5, права 0640 |
+| `HIVE_SECLOG` | стара назва `SECURITY_LOG_PATH`; діє, якщо нова не задана |
+| `HIVE_SYSLOG` | `tcp://менеджер:514` або `udp://…`: той самий JSON ще й на syslog-сервер, із заголовком RFC 3164 |
+| `HIVE_SECLOG_HOST` | ім'я сервера (`metadata.host`) |
+
+**Відмови HTTP пишуться завжди**, незалежно від окремих подій:
+
+- `http.unauthorized` — 401;
+- `http.forbidden` — 403;
+- `http.too_large` — 413;
+- `http.rate_limited` — 429 (з однієї адреси не більше 10 записів на хвилину);
+- `http.server_error` — 5xx;
+- `http.panic` — збій обробника (стек іде в журнал процесу, не в журнал безпеки).
 
 Події: вхід / невдалий вхід / блокування (`auth.*`), CSRF і дії без прав, користувачі (створено, роль, вимкнено,
 скидання пароля, TOTP), сховище ключів і секрети (зокрема неправильний пароль сховища), ключі підпису, цілі,
@@ -144,21 +176,45 @@ Dec  2 10:15:01 hive anthophila-hive: {"ts":"2026-12-02T10:15:01Z","hive_event":
 
 **Підключення** (файли — `deploy/wazuh/`):
 
-1. Менеджер Wazuh: `anthophila-hive_decoders.xml` → `/var/ossec/etc/decoders/`, `anthophila-hive_rules.xml` →
-   `/var/ossec/etc/rules/`, `systemctl restart wazuh-manager`. Перевірка: `/var/ossec/bin/wazuh-logtest` і вставити
-   рядок із `security.log` (приклади — у кінці файлу правил): має бути `decoder: anthophila-hive` і правило 1005xx.
-2. Сервер Hive (Docker-хост): агент Wazuh; `mkdir -p /srv/hive/logs && chown 10001:10001 /srv/hive/logs && chmod 0750 /srv/hive/logs`
-   (compose монтує її як `/logs`); фрагмент `ossec-agent.conf.xml` → `/var/ossec/etc/ossec.conf`;
-   `install -m 0755 hive-health.sh /usr/local/bin/` (CA організації — `HIVE_CA`, якщо не в системному сховищі);
-   `systemctl restart wazuh-agent`.
-3. Або без агента: `HIVE_SYSLOG=tcp://менеджер:514` і на менеджері
+1. **Менеджер Wazuh.**
+   - Скопіювати `anthophila-hive_rules.xml` у `/var/ossec/etc/rules/`.
+   - Для потоку syslog також `anthophila-hive_decoders.xml` у `/var/ossec/etc/decoders/`. Файл JSON декодера не
+     потребує, бо його розбирає вбудований декодер `json`.
+   - Виконати `systemctl restart wazuh-manager`.
+   - Перевірити: `/var/ossec/bin/wazuh-logtest`, вставити рядок із `security.json` (приклади є в кінці файлу
+     правил). Має спрацювати правило 1005xx.
+2. **Тека журналу на Docker-хості.** Compose монтує її як том `app_logs`: у Hive це `/var/log/app` (запис), в
+   агента-контейнера те саме, але лише для читання. Шлях на хості задає `HIVE_LOG_DIR`, за замовчуванням
+   `/srv/hive/logs`. Створити теку до запуску:
+   `mkdir -p /srv/hive/logs && chown 10001:10001 /srv/hive/logs && chmod 0750 /srv/hive/logs`.
+3. **Агент: один із двох варіантів.**
+   - **Агент на хості.** Вставити фрагмент `ossec-agent.conf.xml` у `/var/ossec/etc/ossec.conf` (там
+     `/srv/hive/logs/security.json` як json і перевірка `hive-health.sh`). Далі
+     `install -m 0755 hive-health.sh /usr/local/bin/` (CA організації задати через `HIVE_CA`, якщо його немає в
+     системному сховищі) і `systemctl restart wazuh-agent`. Це робить `deploy/install.sh`, і він же переводить
+     старий рядок `security.log` (syslog) на `security.json` (json).
+   - **Агент-контейнер.** Запуск: `WAZUH_MANAGER=wazuh.example docker compose -f deploy/docker-compose.yml --profile wazuh up -d`.
+     Змінні:
+     - `WAZUH_MANAGER` — обов'язкова;
+     - `WAZUH_AGENT_NAME` — за замовчуванням `anthophila-hive`;
+     - `WAZUH_REGISTRATION_SERVER` — за замовчуванням дорівнює `WAZUH_MANAGER`;
+     - `WAZUH_AGENT_GROUP` — за замовчуванням `anthophila-hive`;
+     - `WAZUH_VERSION` — версія образу, має збігатися з версією менеджера.
+
+     Що читати, агент отримує від менеджера. На менеджері треба створити групу і покласти її налаштування:
+     `/var/ossec/bin/agent_groups -a -g anthophila-hive -q`, потім `deploy/wazuh/agent.conf` →
+     `/var/ossec/etc/shared/anthophila-hive/agent.conf`.
+     Можна й інакше: вставити блок `<localfile>` з `deploy/wazuh/ossec.conf` в `ossec.conf` агента.
+     Перевірку «Hive не відповідає» (`hive-health.sh`) агент-контейнер не виконує: віддалені команди Wazuh
+     за замовчуванням вимкнені. Для неї потрібен агент на хості або зовнішній моніторинг `/healthz`.
+4. **Без агента.** Задати `HIVE_SYSLOG=tcp://менеджер:514`, а на менеджері
    `<remote><connection>syslog</connection><port>514</port><protocol>tcp</protocol><allowed-ips>IP-Hive</allowed-ips></remote>`.
-   Агент усе одно потрібен для перевірки «Hive не відповідає» (якщо Hive упав, сам він про це не напише).
 
 Основні алерти: підбір пароля (6 невдалих входів за 2 хв з адреси, 10), блокування (10), створено користувача (8),
 роль admin / publisher (10), вимкнено TOTP (10), зміни сховища ключів і ключів (10), підбір пароля сховища (12),
 підбір токена дзеркала (10 за 2 хв, 10), дзеркало заблокувало адресу (12), **дзеркало не працює (12)**,
-**Hive не відповідає (12)**, сервіс упав (12), невдала публікація (8). Рівні й частоти — у файлі правил.
+**Hive не відповідає (12)**, сервіс упав (12), невдала публікація (8), 20+ відмов HTTP за 2 хв з адреси (8),
+перевищено частоту (7), помилка сервера 5xx (10), panic (12), будь-яка подія `level: CRITICAL` (10). Рівні й частоти — у файлі правил.
 
 ## 9. Що перевірено, а що — ні
 

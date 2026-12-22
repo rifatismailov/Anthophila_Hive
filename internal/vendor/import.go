@@ -1,12 +1,15 @@
 package vendor
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 )
 
 // dumpPy — константи build_vendor_rules.py як JSON (модуль імпортується без запуску main; python3 -I — без
@@ -41,7 +44,9 @@ var DefaultLicenses = [][2]string{{"signature-base", "LICENSE"}, {"yara-rules-co
 
 // ImportPython — налаштування з build_vendor_rules.py (потрібен python3).
 func ImportPython(script string) (*Config, error) {
-	cmd := exec.Command("python3", "-I", "-c", dumpPy, script)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // лише читає налаштування зі скрипту
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "python3", "-I", "-c", dumpPy, script)
 	cmd.Env = secrets.ChildEnv()
 	out, err := cmd.Output()
 	if err != nil {

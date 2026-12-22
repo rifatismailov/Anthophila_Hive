@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
 	"github.com/rifatismailov/Anthophila_Hive/internal/dto"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/web/controllers"
+	"github.com/rifatismailov/Anthophila_Hive/internal/web/middleware"
 	"github.com/rifatismailov/Anthophila_Hive/internal/web/views"
 )
 
@@ -42,15 +44,77 @@ var postRole = map[string]auth.Role{
 	"/profile/password": auth.Viewer, "/profile/totp": auth.Viewer, "/logout": auth.Viewer,
 }
 
-// ServeHTTP — заголовки безпеки, вхід, ролі, CSRF, маршрути.
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'none'; form-action 'self'")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
-	if r.TLS != nil {
-		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+// Межі запитів (middleware.Limits): тіло і час. Форми — малі й швидкі; файли — лише там, де їх завантажують;
+// довгі дії (збирання, публікація, цикл) і завантаження файлів з сервера — з довшим записом відповіді.
+const (
+	formBody   = 4 << 20   // форма (текст правила — найбільше поле)
+	fileBody   = 64 << 20  // документ або файл списку
+	archBody   = 512 << 20 // архів простору
+	pageTime   = 2 * time.Minute
+	actionTime = 60 * time.Minute
+)
+
+// uploads — дії з файлом (тіло й час читання більші).
+var uploads = map[string]int64{"/rules/test/add": fileBody, "/lists/add": fileBody, "/import/list": fileBody, "/ws/import": archBody}
+
+// downloads — сторінки, що віддають файли (повільний ПК або мережа — довше).
+var downloads = map[string]bool{"/release/download": true, "/forge/file": true}
+
+// policy — межі запиту за шляхом і методом.
+func policy(r *http.Request) middleware.Policy {
+	switch {
+	case r.URL.Path == "/login":
+		return middleware.Policy{Body: 64 << 10, Read: 30 * time.Second, Write: 30 * time.Second}
+	case r.Method == http.MethodPost:
+		if n, ok := uploads[r.URL.Path]; ok {
+			return middleware.Policy{Body: n, Read: 30 * time.Minute, Write: actionTime}
+		}
+		return middleware.Policy{Body: formBody, Read: time.Minute, Write: actionTime}
+	case strings.HasPrefix(r.URL.Path, "/mirror/") || downloads[r.URL.Path]:
+		return middleware.Policy{Read: 30 * time.Second, Write: actionTime}
+	}
+	return middleware.Policy{Read: 30 * time.Second, Write: pageTime}
+}
+
+// handler — повний ланцюг: журнал відмов → межі запиту → заголовки, вхід, ролі, CSRF, маршрути.
+func (s *Server) handler() http.Handler {
+	audit := middleware.Audit{Log: s.svc.Security, ClientIP: s.ctrl.ClientIP, Repeats: &middleware.RateLimiter{Max: 10, Window: time.Minute}}
+	return audit.Wrap(middleware.Limits(http.HandlerFunc(s.route), policy))
+}
+
+// ServeHTTP — вхід у ланцюг (handler).
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.chain.ServeHTTP(w, r) }
+
+// headers — заголовки безпеки кожної відповіді. CORS не вмикається: інтерфейс і дзеркало — лише з того самого
+// походження (немає Access-Control-Allow-Origin — браузер не віддасть відповідь чужій сторінці).
+func (s *Server) headers(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+	h.Set("Cache-Control", "no-store")
+	if s.ctrl.Secure(r) { // HTTPS напряму або через proxy
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+	}
+}
+
+// route — заголовки безпеки, вхід, ролі, CSRF, маршрути.
+func (s *Server) route(w http.ResponseWriter, r *http.Request) {
+	s.headers(w, r)
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodPost:
+	case http.MethodOptions: // preflight CORS — без дозволів (інших походжень немає)
+		w.Header().Set("Allow", "GET, HEAD, POST")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	default:
+		w.Header().Set("Allow", "GET, HEAD, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
 	}
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/static/"):
@@ -79,6 +143,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
 		return
 	}
+	middleware.SetUser(r, ss.User.Name)
 	r = controllers.WithSession(r, ss)
 	// GET — лише сторінки з переліку; усе інше (дії) — тільки POST: перевірка ролі, CSRF і s.mu нижче
 	if r.Method != http.MethodPost && !getPages[r.URL.Path] {
@@ -87,8 +152,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
-		if err := r.ParseMultipartForm(64 << 20); err != nil && err != http.ErrNotMultipart {
+		if !s.posts.Allow(ss.User.Name, time.Now()) { // людина стільки не натискає; скрипт з чужою сесією — так
+			s.ctrl.SecEvent(r, "auth.rate_limited", seclog.High, "failure", "too many actions from this user")
+			http.Error(w, "too many actions - wait a minute", http.StatusTooManyRequests)
+			return
+		}
+		if err := r.ParseMultipartForm(32 << 20); err != nil && err != http.ErrNotMultipart {
 			s.ctrl.Fail(w, r, err)
 			return
 		}

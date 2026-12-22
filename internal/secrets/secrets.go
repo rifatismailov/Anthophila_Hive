@@ -12,12 +12,14 @@ package secrets
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // Ref — розібране посилання.
@@ -111,7 +113,9 @@ func Get(ref string, unlock Unlock) ([]byte, error) {
 		if runtime.GOOS != "darwin" {
 			return nil, fmt.Errorf("secret %s: keychain is supported on macOS only (use env: or keepassxc:)", r)
 		}
-		out, err := exec.Command("security", "find-generic-password", "-s", r.Name, "-a", r.Entry, "-w").Output()
+		ctx, cancel := context.WithTimeout(context.Background(), toolTimeout)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "security", "find-generic-password", "-s", r.Name, "-a", r.Entry, "-w").Output()
 		if err != nil {
 			return nil, fmt.Errorf("secret %s: not found in the keychain", r)
 		}
@@ -125,7 +129,9 @@ func Get(ref string, unlock Unlock) ([]byte, error) {
 			return nil, err
 		}
 		defer Wipe(pw)
-		cmd := exec.Command(KeePassCLI(), "show", "-q", "-s", "-a", "Password", r.Name, r.Entry)
+		ctx, cancel := context.WithTimeout(context.Background(), toolTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, KeePassCLI(), "show", "-q", "-s", "-a", "Password", r.Name, r.Entry)
 		cmd.Stdin = bytes.NewReader(append(append([]byte(nil), pw...), '\n'))
 		out, err := cmd.Output()
 		if err != nil {
@@ -134,6 +140,9 @@ func Get(ref string, unlock Unlock) ([]byte, error) {
 		return bytes.TrimSpace(out), nil
 	}
 }
+
+// toolTimeout — найдовше очікування security / keepassxc-cli (запит без відповіді не тримає дію).
+const toolTimeout = time.Minute
 
 // StoreKeychain — записати секрет у macOS Keychain. Значення йде через stdin утиліти security (security -i), а не
 // в аргументах (аргументи видно в списку процесів).
@@ -144,7 +153,9 @@ func StoreKeychain(service, account string, value []byte) error {
 	if strings.ContainsAny(service+account, "\" \n") || bytes.ContainsAny(value, "\" \n") {
 		return fmt.Errorf("keychain: service, account and value must not contain spaces, quotes or newlines")
 	}
-	cmd := exec.Command("security", "-i")
+	ctx, cancel := context.WithTimeout(context.Background(), toolTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "security", "-i")
 	cmd.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -U -s \"%s\" -a \"%s\" -w \"%s\"\n", service, account, value))
 	if out, err := cmd.CombinedOutput(); err != nil || strings.Contains(strings.ToLower(string(out)), "error") {
 		return fmt.Errorf("keychain: cannot store %s/%s: %v %s", service, account, err, strings.TrimSpace(string(out)))
@@ -154,7 +165,9 @@ func StoreKeychain(service, account string, value []byte) error {
 
 // DeleteKeychain — прибрати секрет (для тестів і заміни ключа).
 func DeleteKeychain(service, account string) {
-	exec.Command("security", "delete-generic-password", "-s", service, "-a", account).Run()
+	ctx, cancel := context.WithTimeout(context.Background(), toolTimeout)
+	defer cancel()
+	exec.CommandContext(ctx, "security", "delete-generic-password", "-s", service, "-a", account).Run()
 }
 
 // Wipe — затерти значення в пам'яті.

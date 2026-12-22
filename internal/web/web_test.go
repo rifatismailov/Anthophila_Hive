@@ -5,6 +5,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -674,7 +677,7 @@ func TestMirror(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
-	seclogFile := filepath.Join(d, "security.log")
+	seclogFile := filepath.Join(d, "security.json")
 	if err := seclog.Setup(seclog.Config{File: seclogFile, Host: "test"}); err != nil {
 		t.Fatal(err)
 	}
@@ -721,7 +724,7 @@ func TestMirror(t *testing.T) {
 		}
 	}
 	// журнал безпеки: невдалі токени — події mirror.denied (сам токен — ніколи)
-	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"hive_event":"mirror.denied"`) || strings.Contains(string(lg), "read-token-123") || strings.Contains(string(lg), "wrong\"") {
+	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"event_type":"mirror.denied"`) || strings.Contains(string(lg), "read-token-123") || strings.Contains(string(lg), "wrong\"") {
 		t.Fatalf("security log: %s", lg)
 	}
 	// стан дзеркал: тека є і не порожня, токен читається -> /healthz 200; тека зникла -> mirror.unhealthy і 503
@@ -734,12 +737,12 @@ func TestMirror(t *testing.T) {
 	if c, _ := get("/healthz", ""); c != 503 {
 		t.Fatalf("healthz with a broken mirror: %d", c)
 	}
-	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"hive_event":"mirror.unhealthy"`) {
+	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"event_type":"mirror.unhealthy"`) {
 		t.Fatalf("no mirror.unhealthy: %s", lg)
 	}
 	os.Rename(share+".gone", share)
 	s.svc.Mirror.Check(time.Now())
-	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"hive_event":"mirror.recovered"`) {
+	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"event_type":"mirror.recovered"`) {
 		t.Fatalf("no mirror.recovered: %s", lg)
 	}
 	// перебір токена: після 20 невдалих спроб — 429 навіть для правильного
@@ -931,4 +934,107 @@ func TestRulesAutomationCycleWeb(t *testing.T) {
 func detectionTemplate() string {
 	_, src := services.RuleTemplate("detection")
 	return src
+}
+
+// TestSecurityLimits — межі тіла, методи, заголовки, CORS, частота дій і журнал безпеки (NDJSON) з HTTP-відмовами.
+func TestSecurityLimits(t *testing.T) {
+	logFile := filepath.Join(t.TempDir(), "security.json")
+	if err := seclog.Setup(seclog.Config{File: logFile, Host: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	s, ts, _ := setup(t)
+	plain := newClient()
+	// /login без входу: тіло понад 64 KB — 413, а не розбір у тимчасові файли
+	resp, err := plain.Post(ts.URL+"/login", "application/x-www-form-urlencoded", strings.NewReader("name=a&password="+strings.Repeat("x", 1<<20)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("big login body: %d", resp.StatusCode)
+	}
+	// форма дії після входу: понад 4 MB — 413
+	v := url.Values{"csrf": {sessions[ts.URL].csrf}, "ws": {"org"}, "sha256": {strings.Repeat("a", 5<<20)}}
+	resp, err = sessions[ts.URL].c.PostForm(ts.URL+"/lists/add", v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge && resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("big form: %d", resp.StatusCode)
+	}
+	// заголовки безпеки
+	resp, _ = plain.Get(ts.URL + "/login")
+	resp.Body.Close()
+	h := resp.Header
+	for k, want := range map[string]string{"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+		"Cross-Origin-Opener-Policy": "same-origin", "Cache-Control": "no-store"} {
+		if h.Get(k) != want {
+			t.Errorf("%s = %q", k, h.Get(k))
+		}
+	}
+	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") || !strings.Contains(csp, "script-src 'none'") {
+		t.Errorf("CSP: %s", csp)
+	}
+	// CORS: preflight без дозволів, інші методи — 405
+	req, _ := http.NewRequest("OPTIONS", ts.URL+"/users/add", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	resp, _ = plain.Do(req)
+	resp.Body.Close()
+	if resp.Header.Get("Access-Control-Allow-Origin") != "" || resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("preflight: %d %q", resp.StatusCode, resp.Header.Get("Access-Control-Allow-Origin"))
+	}
+	req, _ = http.NewRequest("PUT", ts.URL+"/", nil)
+	resp, _ = plain.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("PUT: %d", resp.StatusCode)
+	}
+	// частота дій одного користувача
+	s.posts.Max = 3
+	codes := []int{}
+	for i := 0; i < 5; i++ {
+		c, _, _ := postForm(t, s, ts, "/lists/remove", url.Values{"sha256": {strings.Repeat("0", 64)}})
+		codes = append(codes, c)
+	}
+	if codes[4] != http.StatusTooManyRequests {
+		t.Fatalf("rate limit: %v", codes)
+	}
+	// журнал: чистий JSON у кожному рядку, відмови HTTP і без секретів
+	b, _ := os.ReadFile(logFile)
+	types := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var e map[string]any
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("not NDJSON: %q", line)
+		}
+		types[e["event_type"].(string)] = true
+		if e["app_name"] != "anthophila-hive" {
+			t.Fatalf("app_name: %v", e)
+		}
+	}
+	for _, want := range []string{"http.too_large", "http.rate_limited", "auth.rate_limited"} {
+		if !types[want] {
+			t.Errorf("no %s in the log: %v", want, types)
+		}
+	}
+	for _, leak := range []string{"the admin password", sessions[ts.URL].csrf, "xxxxxxxxxxxxxxxx"} {
+		if strings.Contains(string(b), leak) {
+			t.Errorf("the log has %q", leak)
+		}
+	}
+}
+
+func TestSafeError(t *testing.T) {
+	r := httptest.NewRequest("POST", "/build", nil)
+	e := controllers.SafeError(r, fmt.Errorf("git push https://hive:tok3n-secret@github.com/x.git: open /srv/hive/data/workspaces/org/keys/rules.key: denied\nmore"))
+	msg := e.Error()
+	if strings.Contains(msg, "tok3n-secret") || strings.Contains(msg, "/srv/hive") || strings.Contains(msg, "more") || !strings.Contains(msg, "rules.key") || !strings.Contains(msg, "error ") {
+		t.Fatalf("safe error: %s", msg)
+	}
+	plainErr := errors.New("the password needs at least 12 characters")
+	if controllers.SafeError(r, plainErr) != plainErr {
+		t.Fatal("a plain message was changed")
+	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/services"
 	"github.com/rifatismailov/Anthophila_Hive/internal/web/controllers"
+	"github.com/rifatismailov/Anthophila_Hive/internal/web/middleware"
 	"github.com/rifatismailov/Anthophila_Hive/internal/web/views"
 )
 
@@ -47,7 +48,9 @@ type Server struct {
 	ctrl   *controllers.Controller
 	sched  *scheduler.Scheduler
 	routes map[string]http.HandlerFunc
-	mu     sync.Mutex // дії (POST) — по одній
+	chain  http.Handler            // middleware + маршрути (router.go)
+	posts  *middleware.RateLimiter // дії (POST) одного користувача
+	mu     sync.Mutex              // дії (POST) — по одній
 }
 
 // New — сервер (для тестів — без прослуховування).
@@ -60,7 +63,10 @@ func build(a *hive.App, o Options) (*Server, error) {
 	}
 	svc := services.New(a)
 	ctrl := controllers.New(svc, v, controllers.Env{DefaultWS: o.Workspace, BehindProxy: o.BehindProxy})
-	return &Server{app: a, svc: svc, ctrl: ctrl, sched: scheduler.New(svc), routes: ctrl.Routes()}, nil
+	s := &Server{app: a, svc: svc, ctrl: ctrl, sched: scheduler.New(svc), routes: ctrl.Routes(),
+		posts: &middleware.RateLimiter{Max: 60, Window: time.Minute}}
+	s.chain = s.handler()
+	return s, nil
 }
 
 func loopback(addr string) bool {
@@ -86,7 +92,8 @@ func Serve(a *hive.App, o Options) error {
 		return fmt.Errorf("%s: plain HTTP on the network leaks passwords and the keystore passphrase - give --tls-cert/--tls-key, or --behind-proxy when an HTTPS reverse proxy is in front", o.Listen)
 	}
 	go s.sched.Run(nil) // цикл, стан дзеркал і YARA-Forge
-	srv := &http.Server{Addr: o.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Minute, WriteTimeout: 60 * time.Minute,
+	// строки за замовчуванням — короткі; довгим діям і файлам їх продовжує middleware.Limits (router.go: policy)
+	srv := &http.Server{Addr: o.Listen, Handler: s, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: pageTime,
 		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	seclog.Log(seclog.Event{Event: "service.start", Severity: seclog.Medium, Outcome: "success", Detail: "listen " + o.Listen})
 	s.svc.Mirror.Check(time.Now())

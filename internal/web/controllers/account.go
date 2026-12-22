@@ -2,41 +2,24 @@ package controllers
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/auth"
 	"github.com/rifatismailov/Anthophila_Hive/internal/dto"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
+	"github.com/rifatismailov/Anthophila_Hive/internal/web/middleware"
 )
 
-// limiter — спроби входу з однієї адреси: не більше 20 за 15 хвилин (поверх блокування облікового запису).
-type limiter struct {
-	mu sync.Mutex
-	m  map[string]*attempt
-}
-
-type attempt struct {
-	n     int
-	since time.Time
-}
-
-func (l *limiter) allow(ip string, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	a := l.m[ip]
-	if a == nil || now.Sub(a.since) > 15*time.Minute {
-		a = &attempt{since: now}
-		l.m[ip] = a
-	}
-	a.n++
-	return a.n <= 20
+// loginLimit — спроби входу з однієї адреси: не більше 20 за 15 хвилин (поверх блокування облікового запису).
+func loginLimit() *middleware.RateLimiter {
+	return &middleware.RateLimiter{Max: 20, Window: 15 * time.Minute}
 }
 
 const preCookie = "hive_login"
@@ -49,8 +32,15 @@ func randomToken() string {
 
 // Login — GET: форма; POST: пароль (+ TOTP). Токен форми — у cookie до входу (подвійна відправка).
 func (c *Controller) Login(w http.ResponseWriter, r *http.Request) {
+	if post(r) {
+		var big *http.MaxBytesError
+		if err := r.ParseForm(); errors.As(err, &big) { // форма входу — кілька полів; більше — не вхід
+			http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+	}
 	next := dto.SafeNext(r.FormValue("next"))
-	render := func(d dto.LoginView, e error) {
+	render := func(d dto.LoginView, e error, code ...int) {
 		// один токен на браузер: якщо cookie вже є — та сама форма в усіх вкладках (інакше кожне відкриття
 		// сторінки входу перезаписувало cookie, і форма з іншої вкладки «застарівала»; знайдено у Firefox)
 		if ck, err := r.Cookie(preCookie); d.Pre == "" && err == nil && len(ck.Value) >= 32 {
@@ -62,7 +52,11 @@ func (c *Controller) Login(w http.ResponseWriter, r *http.Request) {
 		}
 		if e != nil {
 			d.Err = e.Error()
-			w.WriteHeader(http.StatusUnauthorized)
+			status := http.StatusUnauthorized
+			if len(code) > 0 {
+				status = code[0]
+			}
+			w.WriteHeader(status)
 		}
 		c.render(w, r, "login", "Вхід", d)
 	}
@@ -73,15 +67,15 @@ func (c *Controller) Login(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	req := dto.LoginFrom(r)
 	ck, err := r.Cookie(preCookie)
-	if err != nil || ck.Value == "" || ck.Value != req.Pre {
+	if err != nil || ck.Value == "" || subtle.ConstantTimeCompare([]byte(ck.Value), []byte(req.Pre)) != 1 {
 		log.Printf("login: form token mismatch from %s (cookie present: %v, form token present: %v, user agent %q)",
 			c.ClientIP(r), err == nil, req.Pre != "", r.UserAgent())
 		render(dto.LoginView{Next: next}, errors.New("the form expired - try again"))
 		return
 	}
-	if !c.lim.allow(c.ClientIP(r), time.Now()) {
+	if !c.lim.Allow(c.ClientIP(r), time.Now()) {
 		c.SecEvent(r, "auth.ip_blocked", seclog.High, "failure", "too many login attempts from this address")
-		render(dto.LoginView{Next: next}, auth.ErrLocked)
+		render(dto.LoginView{Next: next}, auth.ErrLocked, http.StatusTooManyRequests)
 		return
 	}
 	tok, err := c.svc.Accounts.Login(req, c.ClientIP(r))

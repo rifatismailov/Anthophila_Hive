@@ -5,11 +5,16 @@ package controllers
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
+	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +23,7 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"github.com/rifatismailov/Anthophila_Hive/internal/services"
+	"github.com/rifatismailov/Anthophila_Hive/internal/web/middleware"
 	"github.com/rifatismailov/Anthophila_Hive/internal/web/views"
 )
 
@@ -35,13 +41,13 @@ type Controller struct {
 	svc  *services.Services
 	view *views.Renderer
 	env  Env
-	lim  *limiter
+	lim  *middleware.RateLimiter // спроби входу з адреси
 	mir  mirrorGuard
 }
 
 // New — контролери над сервісами.
 func New(svc *services.Services, view *views.Renderer, env Env) *Controller {
-	return &Controller{svc: svc, view: view, env: env, lim: &limiter{m: map[string]*attempt{}}}
+	return &Controller{svc: svc, view: view, env: env, lim: loginLimit()}
 }
 
 // Routes — сторінки й дії після входу (шлях → контролер).
@@ -119,20 +125,21 @@ func (c *Controller) ClientIP(r *http.Request) string {
 	return h
 }
 
-// SecEvent — подія журналу безпеки з адресою, шляхом, користувачем і простором запиту.
+// SecEvent — подія журналу безпеки з адресою, методом, шляхом, користувачем і простором запиту.
 func (c *Controller) SecEvent(r *http.Request, event, sev, outcome, detail string) {
-	e := seclog.Event{Event: event, Severity: sev, Outcome: outcome, Detail: detail}
-	if r != nil {
-		e.SrcIP, e.Path = c.ClientIP(r), r.URL.Path
-		e.User = who(r)
-		if r.PostForm != nil {
-			e.Workspace = r.PostForm.Get("ws")
-		}
-		if e.Workspace == "" {
-			e.Workspace = r.URL.Query().Get("ws")
-		}
+	c.SecEventMeta(r, event, sev, outcome, detail, nil)
+}
+
+// SecEventMeta — те саме з додатковими полями (metadata; секрети журнал прибирає сам).
+func (c *Controller) SecEventMeta(r *http.Request, event, sev, outcome, detail string, meta map[string]any) {
+	if r == nil {
+		middleware.Event(c.svc.Security, nil, "", event, sev, outcome, detail, meta)
+		return
 	}
-	seclog.Log(e)
+	if u := who(r); u != "" {
+		middleware.SetUser(r, u)
+	}
+	middleware.Event(c.svc.Security, r, c.ClientIP(r), event, sev, outcome, detail, meta)
 }
 
 // ---------------------------------------------------------------- відповіді
@@ -178,14 +185,55 @@ func (c *Controller) render(w http.ResponseWriter, r *http.Request, name, title 
 	c.view.Render(w, name, p)
 }
 
-// Fail — сторінка помилки (400).
+// Fail — сторінка помилки (400; тіло понад межу — 413). Людина бачить безпечний текст (без секретів і шляхів
+// сервера) і номер помилки; повний текст — у журналі процесу під тим самим номером.
 func (c *Controller) Fail(w http.ResponseWriter, r *http.Request, e error) {
-	if errors.Is(e, secrets.ErrWrongPassphrase) {
-		c.SecEvent(r, "keystore.unlock_failed", seclog.High, "failure", "wrong keystore passphrase")
+	status := http.StatusBadRequest
+	var big *http.MaxBytesError
+	switch {
+	case errors.Is(e, secrets.ErrWrongPassphrase):
+		c.SecEvent(r, "keystore.unlock_failed", seclog.Critical, "failure", "wrong keystore passphrase")
+	case errors.As(e, &big):
+		status, e = http.StatusRequestEntityTooLarge, fmt.Errorf("the request is over %d MB", big.Limit>>20)
 	}
-	w.WriteHeader(http.StatusBadRequest)
-	c.render(w, r, "error", "Помилка", e)
+	w.WriteHeader(status)
+	c.render(w, r, "error", "Помилка", SafeError(r, e))
 }
+
+// SafeError — помилка для сторінки: без паролів / токенів (seclog.Redact), абсолютні шляхи — лише ім'я файлу,
+// один рядок, до 400 символів, з номером; повний текст — у журнал процесу (log) з тим самим номером.
+func SafeError(r *http.Request, e error) error {
+	if e == nil {
+		return nil
+	}
+	full := e.Error()
+	msg := seclog.Redact(full)
+	msg = absPath.ReplaceAllStringFunc(msg, func(m string) string {
+		g := absPath.FindStringSubmatch(m)
+		return g[1] + "…/" + path.Base(g[2])
+	})
+	if i := strings.IndexByte(msg, '\n'); i >= 0 {
+		msg = msg[:i] + " …"
+	}
+	if len([]rune(msg)) > 400 {
+		msg = string([]rune(msg)[:400]) + "…"
+	}
+	if msg == full {
+		return e // нічого не прибрано — та сама помилка (errors.Is далі працює)
+	}
+	ref := make([]byte, 4)
+	rand.Read(ref)
+	id := hex.EncodeToString(ref)
+	where := ""
+	if r != nil {
+		where = r.Method + " " + r.URL.Path + ": "
+	}
+	log.Printf("error %s: %s%s", id, where, seclog.Redact(full))
+	return fmt.Errorf("%s (error %s - details in the server log)", msg, id)
+}
+
+// absPath — абсолютний шлях з двох і більше частин (/srv/hive/data/…, /Users/…/x.yar).
+var absPath = regexp.MustCompile(`(^|[\s"'(=:])((?:/[\w.@+-]+){2,})/?`)
 
 // Forbidden — сторінка «немає прав» (403).
 func (c *Controller) Forbidden(w http.ResponseWriter, r *http.Request, e error) {

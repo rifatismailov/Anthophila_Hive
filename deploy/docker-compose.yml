@@ -5,6 +5,11 @@
 #   3) docker compose -f deploy/docker-compose.yml run --rm hive user add --name admin --role admin
 #      docker compose -f deploy/docker-compose.yml run --rm hive keystore init
 #   4) docker compose -f deploy/docker-compose.yml up -d
+#      з агентом Wazuh у контейнері (замість агента на хості):
+#      WAZUH_MANAGER=wazuh.example docker compose -f deploy/docker-compose.yml --profile wazuh up -d
+#
+# Тека журналу безпеки на хості (том app_logs) має існувати до запуску:
+#   mkdir -p /srv/hive/logs && chown 10001:10001 /srv/hive/logs && chmod 0750 /srv/hive/logs
 services:
   hive:
     build:
@@ -21,8 +26,8 @@ services:
       - hive-data:/data
       # сертифікат сервера (центр сертифікації організації; SAN = ім'я / IP сервера); власник root:10001, 0440
       - ./tls:/tls:ro
-      # журнал безпеки для Wazuh (агент на хості читає /srv/hive/logs/security.log); власник 10001, 0750
-      - /srv/hive/logs:/logs
+      # журнал безпеки для Wazuh (NDJSON): /var/log/app/security.json; на хості — ${HIVE_LOG_DIR}/security.json
+      - app_logs:/var/log/app
     environment:
       HIVE_TLS_CERT: /tls/cert.pem
       HIVE_TLS_KEY: /tls/key.pem
@@ -30,7 +35,7 @@ services:
       # без нього їх не відкриє
       HIVE_SERVER_KEY_FILE: /run/secrets/hive_server_key
       # журнал безпеки (deploy/wazuh/, docs/DEPLOY.md розділ 8): файл для агента Wazuh і / або syslog на менеджер
-      HIVE_SECLOG: /logs/security.log
+      SECURITY_LOG_PATH: /var/log/app/security.json
       HIVE_SECLOG_HOST: hive
       # HIVE_SYSLOG: tcp://wazuh-manager.example:514
       # HIVE_SELF_SIGNED: "1"   # лише для перевірки: тимчасовий самопідписаний сертифікат, якщо /tls ще немає
@@ -51,8 +56,39 @@ services:
     logging:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }
+
+  # агент Wazuh поруч із Hive (лише з --profile wazuh): читає журнал безпеки з того самого тому, лише для читання.
+  # Що читати, йому передає менеджер — група anthophila-hive (deploy/wazuh/agent.conf, docs/DEPLOY.md розділ 8).
+  wazuh-agent:
+    image: wazuh/wazuh-agent:${WAZUH_VERSION:-4.12.0}
+    profiles: [wazuh]
+    restart: unless-stopped
+    hostname: ${WAZUH_AGENT_NAME:-anthophila-hive}
+    environment:
+      WAZUH_MANAGER: ${WAZUH_MANAGER:-} # обов'язково з --profile wazuh: адреса менеджера
+      WAZUH_AGENT_NAME: ${WAZUH_AGENT_NAME:-anthophila-hive}
+      WAZUH_REGISTRATION_SERVER: ${WAZUH_REGISTRATION_SERVER:-${WAZUH_MANAGER}}
+      WAZUH_AGENT_GROUP: ${WAZUH_AGENT_GROUP:-anthophila-hive}
+      # WAZUH_REGISTRATION_PASSWORD: пароль реєстрації, якщо менеджер його вимагає (краще — через secrets)
+    volumes:
+      - app_logs:/var/log/app:ro
+    depends_on: [hive]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
 secrets:
   hive_server_key:
     file: ./secrets/server.key
 volumes:
   hive-data:
+  # журнал безпеки: тека хоста (агент Wazuh на хості читає її напряму; агент-контейнер — через цей том)
+  app_logs:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ${HIVE_LOG_DIR:-/srv/hive/logs}

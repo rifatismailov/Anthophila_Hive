@@ -7,9 +7,9 @@ package gitx
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"io"
 	"net/url"
 	"os"
@@ -18,6 +18,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 )
 
 // Auth — доступ до закритого репозиторію: ім'я (для GitHub / Forgejo будь-яке) і токен.
@@ -46,6 +49,10 @@ func (e *Error) Error() string {
 
 var askpass = "#!/bin/sh\ncase \"$1\" in\n  Username*|username*) printf '%s\\n' \"$HIVE_GIT_USER\" ;;\n  *) printf '%s\\n' \"$HIVE_GIT_TOKEN\" ;;\nesac\n"
 
+// Timeout — найдовша команда git (клон великого джерела, push через повільну мережу): далі процес зупиняється,
+// і цикл / розклад не висне на мережі, що не відповідає.
+var Timeout = 30 * time.Minute
+
 // Run — git з аргументами в теці репозиторію; повертає stdout.
 func (r *Repo) Run(args ...string) (string, error) {
 	return r.RunInput(nil, args...)
@@ -61,7 +68,10 @@ func (r *Repo) RunInput(stdin []byte, args ...string) (string, error) {
 	}
 	// без збережених паролів і без запитів у терміналі
 	full = append([]string{"-c", "credential.helper=", "-c", "core.autocrlf=false", "-c", "protocol.ext.allow=never"}, full...)
-	cmd := exec.Command("git", full...)
+	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd.WaitDelay = 10 * time.Second // після зупинки — не чекати дочірніх процесів, що тримають вивід
 	env := secrets.ChildEnv("GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	var cleanup func()
 	if r.Auth != nil && r.Auth.Token != "" {
@@ -92,6 +102,9 @@ func (r *Repo) RunInput(stdin []byte, args ...string) (string, error) {
 		cleanup()
 	}
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			err = fmt.Errorf("timed out after %s", Timeout)
+		}
 		msg := errb.String()
 		shown := append([]string(nil), args...)
 		if r.Auth != nil && r.Auth.Token != "" {

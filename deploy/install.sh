@@ -249,8 +249,14 @@ if [ -z "$LOCAL" ] && [ -f "$OSSEC" ]; then
     block="$(sed -n '/<localfile>/,/<\/localfile>/p' "$ROOT/deploy/wazuh/ossec-agent.conf.xml")"
     awk -v b="<ossec_config>\n$block\n</ossec_config>" '{print} END{print b}' "$OSSEC" > "$OSSEC.new" && mv "$OSSEC.new" "$OSSEC"
     chown root:wazuh "$OSSEC" 2>/dev/null || true
-    systemctl restart wazuh-agent 2>/dev/null && ok "агент Wazuh читає /srv/hive/logs/security.log і перевіряє Hive щохвилини" ||
+    systemctl restart wazuh-agent 2>/dev/null && ok "агент Wazuh читає /srv/hive/logs/security.json і перевіряє Hive щохвилини" ||
       warn "додано в $OSSEC, але wazuh-agent не перезапустився — перевірте"
+  elif grep -q '/srv/hive/logs/security.log' "$OSSEC"; then
+    # оновлення з попередньої версії: журнал тепер NDJSON (security.json, log_format json)
+    cp -p "$OSSEC" "$OSSEC.bak-hive-$(date +%Y%m%d%H%M%S)"
+    perl -0pi -e 's#<log_format>syslog</log_format>(\s*)<location>/srv/hive/logs/security\.log</location>#<log_format>json</log_format>$1<location>/srv/hive/logs/security.json</location>#' "$OSSEC"
+    systemctl restart wazuh-agent 2>/dev/null && ok "агент Wazuh переведено на /srv/hive/logs/security.json (json)" ||
+      warn "оновлено $OSSEC, але wazuh-agent не перезапустився — перевірте"
   else
     ok "агент Wazuh уже налаштований"
   fi

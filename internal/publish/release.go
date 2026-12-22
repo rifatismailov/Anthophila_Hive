@@ -3,9 +3,9 @@ package publish
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 
 	"github.com/rifatismailov/Anthophila_Hive/internal/contract"
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/install"
@@ -43,7 +45,10 @@ type ghForge struct {
 }
 
 func (g ghForge) gh(args ...string) ([]byte, error) {
-	cmd := exec.Command("gh", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute) // завантаження ресурсів релізу
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.WaitDelay = 10 * time.Second
 	cmd.Env = secrets.ChildEnv()
 	if g.token != "" {
 		cmd.Env = append(cmd.Env, "GH_TOKEN="+g.token)
@@ -52,6 +57,9 @@ func (g ghForge) gh(args ...string) ([]byte, error) {
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
 		msg := errb.String()
+		if ctx.Err() == context.DeadlineExceeded {
+			msg = "timed out after 10m " + msg
+		}
 		if g.token != "" {
 			msg = strings.ReplaceAll(msg, g.token, "***")
 		}

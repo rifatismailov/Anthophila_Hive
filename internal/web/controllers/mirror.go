@@ -169,7 +169,8 @@ func (c *Controller) mirrorLog(r *http.Request, event, sev, target, detail strin
 	}
 	g.log[k] = now
 	g.logMu.Unlock()
-	seclog.Log(seclog.Event{Event: event, Severity: sev, Outcome: "failure", SrcIP: ip, Target: target, Path: r.URL.Path, Detail: detail})
+	c.svc.Security.Log(seclog.Event{Event: event, Severity: sev, Outcome: "failure", SrcIP: ip, Method: r.Method, Path: r.URL.Path,
+		Target: target, Detail: detail})
 }
 
 // Healthz — без входу, для моніторингу (агент Wazuh, Docker healthcheck): 200 ok | 503 degraded. Подробиць немає —

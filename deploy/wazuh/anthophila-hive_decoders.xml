@@ -1,11 +1,11 @@
 <!--
-  Anthophila Hive — декодер журналу безпеки (Wazuh 4.x).
+  Anthophila Hive — декодер журналу безпеки для потоку SYSLOG (HIVE_SYSLOG; Wazuh 4.x).
   Менеджер: /var/ossec/etc/decoders/anthophila-hive_decoders.xml, далі systemctl restart wazuh-manager.
 
-  Рядок Hive (файл security.log або syslog):
-    Dec  2 10:15:01 hive-srv anthophila-hive: {"ts":"2026-12-02T10:15:01Z","hive_event":"auth.login_failed","severity":"medium","outcome":"failure","srcuser":"ivan","srcip":"10.20.0.15","hive_host":"hive-srv"}
-  Попередній декодер бере час / хост / програму; JSON-плагін розбирає решту в поля:
-    hive_event, severity, outcome, srcuser, srcip, workspace, target, url, detail, hive_host, ts
+  Файл security.json декодера не потребує: агент читає його як <log_format>json</log_format> (ossec.conf), і
+  вбудований декодер json розбирає поля. Syslog приносить той самий JSON із заголовком:
+    Dec 22 10:15:01 hive-srv anthophila-hive: {"timestamp":"…","app_name":"anthophila-hive","level":"WARN","event_type":"auth.login_failed",…}
+  Попередній декодер бере час / хост / програму; JSON-плагін розбирає решту (поля — як у файлі).
 -->
 <decoder name="anthophila-hive">
   <program_name>^anthophila-hive$</program_name>

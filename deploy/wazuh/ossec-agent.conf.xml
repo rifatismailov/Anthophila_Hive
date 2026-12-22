@@ -1,10 +1,13 @@
 <!--
   Агент Wazuh на сервері Hive (Docker-хост): вставити в /var/ossec/etc/ossec.conf усередину <ossec_config>,
-  далі systemctl restart wazuh-agent. Шлях журналу — тека, змонтована в контейнер як /logs (deploy/docker-compose.yml).
+  далі systemctl restart wazuh-agent. Тека журналу — том app_logs (deploy/docker-compose.yml, HIVE_LOG_DIR,
+  за замовчуванням /srv/hive/logs), у контейнері — /var/log/app. Агент-контейнер замість агента на хості —
+  deploy/wazuh/ossec.conf і docs/DEPLOY.md, розділ 8.
 -->
 <localfile>
-  <log_format>syslog</log_format>
-  <location>/srv/hive/logs/security.log</location>
+  <log_format>json</log_format>
+  <location>/srv/hive/logs/security.json</location>
+  <label key="@source">anthophila-hive</label>
 </localfile>
 
 <!-- Hive живий і дзеркало справне: щохвилини (скрипт — deploy/wazuh/hive-health.sh) -->
