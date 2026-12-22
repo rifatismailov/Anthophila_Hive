@@ -51,12 +51,12 @@ func baseSpec() spec {
 		version: "v2.0.0",
 		seed:    testSeed,
 		files: map[string]string{
-			"docscan-index.yar":  "include \"docscan-policy.yar\"\ninclude \"file-index.yar\"\n",
-			"docscan-policy.yar": "rule DS_X { condition: false }\n",
-			"file-index.yar":     "include \"general/a.yar\"\n",
-			"general/a.yar":      "rule A { condition: false }\n",
-			"critical/zsu.yar":   "rule crit_markings { strings: $a = \"x\" condition: $a }\n",
-			"critical/bank.yar":  "rule ORG_BANK_CARD { strings: $a = \"y\" condition: $a }\n",
+			"docscan-index.yar":       "include \"docscan-policy.yar\"\ninclude \"file-index.yar\"\n",
+			"docscan-policy.yar":      "rule DS_X { condition: false }\n",
+			"file-index.yar":          "include \"general/a.yar\"\n",
+			"general/a.yar":           "rule A { condition: false }\n",
+			"critical/classified.yar": "rule ORG_CLASS_MARKINGS { strings: $a = \"x\" condition: $a }\n",
+			"critical/bank.yar":       "rule ORG_BANK_CARD { strings: $a = \"y\" condition: $a }\n",
 		},
 	}
 }

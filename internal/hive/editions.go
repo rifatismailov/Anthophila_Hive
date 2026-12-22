@@ -242,37 +242,6 @@ func (a *App) PublishEditions(w *workspace.WS, version, targetID, who string, ac
 	return res, nil
 }
 
-// SaveEditions — набір редакцій простору (nil — повернути набір за замовчуванням).
-func (a *App) SaveEditions(w *workspace.WS, es []workspace.Edition, who string) error {
-	if es != nil {
-		if err := workspace.CheckEditions(es); err != nil {
-			return err
-		}
-	}
-	for _, t := range w.Cfg.Targets {
-		for _, id := range t.Editions {
-			found := false
-			for _, e := range es {
-				found = found || e.ID == id
-			}
-			if es == nil {
-				for _, e := range workspace.DefaultEditions() {
-					found = found || e.ID == id
-				}
-			}
-			if !found {
-				return fmt.Errorf("target %s publishes edition %s - change the target first", t.ID, id)
-			}
-		}
-	}
-	w.Cfg.Editions = es
-	if err := w.SaveConfig(); err != nil {
-		return err
-	}
-	a.DB.Audit(w.Cfg.Name, who, "editions", fmt.Sprintf("%d edition(s)", len(w.Cfg.EditionList())))
-	return a.commit(w, "editions", who)
-}
-
 func sortedKeys(m map[string][]string) []string {
 	var out []string
 	for k := range m {

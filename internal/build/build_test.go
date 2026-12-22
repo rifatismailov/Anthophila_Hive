@@ -39,8 +39,8 @@ func tree(t *testing.T) (src, ws string) {
 		".hidden":            "not shipped",
 	})
 	write(t, ws, map[string]string{
-		"rules/org/own.yar": "rule ORG_Mal_X { strings: $a = \"evil\" condition: $a }\n", // старий простір: не збирається
-		"critical/zsu.yar":  "rule crit_markings { strings: $a = \"службов\" condition: $a }\n",
+		"rules/org/own.yar":       "rule ORG_Mal_X { strings: $a = \"evil\" condition: $a }\n", // власне правило виявлення
+		"critical/classified.yar": "rule ORG_CLASS_MARKINGS { meta: description = \"x\" strings: $a = \"службов\" condition: $a }\n",
 	})
 	return
 }
@@ -64,11 +64,11 @@ func TestFiles(t *testing.T) {
 	if a := string(files["general/a.yar"]); strings.Contains(a, "rule C") || !strings.Contains(a, "rule B") {
 		t.Errorf("drop C:\n%s", a)
 	}
-	if fi := string(files["file-index.yar"]); strings.Contains(fi, "org/") || files["org/own.yar"] != nil {
-		t.Errorf("own rules of an old workspace shipped; file-index.yar:\n%s", fi)
+	if fi := string(files["file-index.yar"]); !strings.Contains(fi, "include \"org/own.yar\"") || files["org/own.yar"] == nil {
+		t.Errorf("own detection rules not shipped; file-index.yar:\n%s", fi)
 	}
-	if _, ok := files["critical/zsu.yar"]; !ok {
-		t.Error("no critical/zsu.yar")
+	if _, ok := files["critical/classified.yar"]; !ok {
+		t.Error("no critical/classified.yar")
 	}
 	// редакція без критичних — critical/ немає
 	ed := in
@@ -94,6 +94,47 @@ func TestFiles(t *testing.T) {
 	in.Decisions = []workspace.Decision{{Source: "s", File: "general/a.yar", Rule: "Gone", Status: "drop", Reason: "x"}}
 	if _, _, err := Files(in); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale: %v", err)
+	}
+}
+
+// Власні правила: політика — в кінці docscan-policy.yar (без повторного import), виявлення — org/ через
+// file-index.yar; у редакції «лише вендорні» — нічого свого; порушення контракту — збирання не йде.
+func TestFilesOwnRules(t *testing.T) {
+	src, ws := tree(t)
+	write(t, ws, map[string]string{
+		"rules/policy/macro.yar": "import \"docscan\"\nrule ORG_MACRO { meta: severity = \"HIGH\" finding = \"ORG_MACRO\" text = \"x\" condition: false }\n",
+	})
+	in := Input{SourceTree: src, SourceID: "s", SourceCommit: "1234567890", WSTree: ws, WSCommit: "abcdef0123"}
+	files, _, err := Files(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol := string(files["docscan-policy.yar"])
+	if !strings.HasPrefix(pol, "rule DS_P") || !strings.Contains(pol, "rules/policy/macro.yar") || !strings.Contains(pol, "rule ORG_MACRO") || strings.Contains(pol, "import") {
+		t.Fatalf("policy:\n%s", pol)
+	}
+	vin := in
+	vin.NoPolicy = true
+	vf, _, err := Files(vin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vf["docscan-policy.yar"] != nil || vf["org/own.yar"] != nil || strings.Contains(string(vf["file-index.yar"]), "org/") {
+		t.Fatal("organisation rules in the vendor-only edition")
+	}
+	for name, bad := range map[string]string{
+		"rules/org/sev.yar":      "rule ORG_Sev { meta: severity = \"HIGH\" condition: false }\n",
+		"rules/org/dup.yar":      "rule A { condition: false }\n",
+		"rules/policy/noimp.yar": "rule ORG_P2 { meta: severity = \"HIGH\" finding = \"F\" text = \"x\" condition: false }\n",
+		"critical/imp.yar":       "import \"pe\"\nrule ORG_CLASS_X { meta: description = \"x\" strings: $a = \"x\" condition: $a }\n",
+	} {
+		_, ws2 := tree(t)
+		write(t, ws2, map[string]string{name: bad})
+		in2 := in
+		in2.WSTree = ws2
+		if _, _, err := Files(in2); err == nil || !strings.Contains(err.Error(), "DocScan contract") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

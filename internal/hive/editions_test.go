@@ -33,7 +33,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 	srcRepo.CommitAll("rules", "")
 	crit := filepath.Join(d, "docscan-critical")
 	put(t, crit, map[string]string{
-		"critical/zsu.yar":        "rule crit_markings {\n meta:\n  category = \"classified\"\n strings:\n  $m = /службов[^ ]{0,12} користуванн/\n condition:\n  $m\n}\n",
+		"critical/classified.yar": "rule crit_markings {\n meta:\n  description = \"грифи\"\n  category = \"classified\"\n strings:\n  $m = /службов[^ ]{0,12} користуванн/\n condition:\n  $m\n}\n",
 		"tests/match/doc1.txt":    "Для службового користування",
 		"tests/no-match/doc2.txt": "звичайний лист",
 	})
@@ -137,7 +137,7 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 		if err := json.Unmarshal([]byte(show(id+"/rules-manifest.json")), &m); err != nil || m.Version != br.Version {
 			t.Fatalf("%s manifest: %v %s", id, err, m.Version)
 		}
-		_, hasCrit := m.Files["critical/zsu.yar"]
+		_, hasCrit := m.Files["critical/classified.yar"]
 		if hasCrit != want {
 			t.Fatalf("%s: critical %v", id, hasCrit)
 		}
@@ -151,10 +151,5 @@ func TestEditionsBuildAndPublish(t *testing.T) {
 	// наступна версія — більша за ту, що в гілці
 	if next, _, err := a.NextVersion(w, "patch", true); err != nil || manifest.Compare(next, br.Version) <= 0 {
 		t.Fatalf("next %s %v", next, err)
-	}
-	// редакцію, яку ціль публікує, з набору не прибрати, поки ціль її називає
-	a.SaveTarget(w, workspace.Target{ID: "pollen", Kind: "editions-branch", Repo: bare, Branch: "main", Public: true, Editions: []string{"vendor"}}, "tester")
-	if err := a.SaveEditions(w, []workspace.Edition{{ID: "full", Title: "Повна", Rules: true, Critical: true}}, "tester"); err == nil {
-		t.Fatal("edition used by a target removed")
 	}
 }

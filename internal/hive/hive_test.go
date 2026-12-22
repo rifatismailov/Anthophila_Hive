@@ -42,7 +42,7 @@ func TestEndToEnd(t *testing.T) {
 	// критичні правила з тестами, як docscan-critical
 	crit := filepath.Join(d, "docscan-critical")
 	put(t, crit, map[string]string{
-		"critical/zsu.yar":        "rule crit_markings {\n meta:\n  description = \"грифи\"\n  category = \"classified\"\n  owner = \"sb\"\n strings:\n  $m = /службов[^ ]{0,12} користуванн/\n condition:\n  $m\n}\n",
+		"critical/classified.yar": "rule crit_markings {\n meta:\n  description = \"грифи\"\n  category = \"classified\"\n  owner = \"sb\"\n strings:\n  $m = /службов[^ ]{0,12} користуванн/\n condition:\n  $m\n}\n",
 		"tests/match/doc1.txt":    "Для службового користування",
 		"tests/no-match/doc2.txt": "звичайний лист",
 	})

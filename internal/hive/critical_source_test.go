@@ -16,7 +16,7 @@ func TestSyncCritical(t *testing.T) {
 	d := t.TempDir()
 	repo, _ := gitx.Init(filepath.Join(d, "docscan-critical"))
 	put(t, repo.Dir, map[string]string{
-		"critical/zsu.yar":        "rule crit_a { strings: $a = \"для службового користування\" condition: $a }\n",
+		"critical/classified.yar": "rule ORG_CLASS_A { meta: description = \"x\" strings: $a = \"для службового користування\" condition: $a }\n",
 		"critical/bank.yar":       "rule crit_b { strings: $a = \"IBAN\" condition: $a }\n",
 		"tests/match/doc1.txt":    "для службового користування",
 		"tests/no-match/doc2.txt": "звичайний лист",
@@ -52,7 +52,7 @@ func TestSyncCritical(t *testing.T) {
 	if changed, n, _, err := a.SyncCritical(w, "tester"); err != nil || !changed || n != 1 {
 		t.Fatalf("removal: %v %v %d", err, changed, n)
 	}
-	if got := w.CriticalFiles(); len(got) != 1 || got[0] != "zsu.yar" {
+	if got := w.CriticalFiles(); len(got) != 1 || got[0] != "classified.yar" {
 		t.Fatalf("after removal %v", got)
 	}
 	tests, _ := w.Tests()

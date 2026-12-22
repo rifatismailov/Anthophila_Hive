@@ -76,8 +76,6 @@ type Config struct {
 	// FourEyes — публікує не той, хто зібрав реліз; у публічну ціль — лише після схвалення рецензентом (не тим, хто
 	// зібрав). Для сервера організації — увімкнено.
 	FourEyes bool `yaml:"four_eyes,omitempty"`
-	// Editions — редакції пакета (editions.go); порожньо — DefaultEditions.
-	Editions []Edition `yaml:"editions,omitempty"`
 	// CriticalSource — критичні правила з приватного git-репозиторію (docscan-critical) за токеном; nil — ручний імпорт.
 	CriticalSource *CriticalSource `yaml:"critical_source,omitempty"`
 }
@@ -123,7 +121,7 @@ type WS struct {
 	Dir  string
 	Repo *gitx.Repo
 	Cfg  Config
-	// Warnings — що зі старого простору Hive більше не бере (невідомі розділи hive.yaml, rules/org): показується
+	// Warnings — що зі старого простору Hive більше не бере (невідомі розділи hive.yaml, старі редакції): показується
 	// людині, відкриття не ламає
 	Warnings []string
 }
@@ -169,16 +167,7 @@ func Open(dir string) (*WS, error) {
 	if w.Warnings, err = readConfig(filepath.Join(dir, "hive.yaml"), &w.Cfg); err != nil {
 		return nil, err
 	}
-	// власних правил виявлення в Hive більше немає (лише кураторські публічні + критичні організації)
-	if own, _ := filepath.Glob(filepath.Join(dir, "rules", "org", "*.yar")); len(own) > 0 {
-		w.Warnings = append(w.Warnings, fmt.Sprintf("rules/org: %d файл(ів) власних правил виявлення — Hive їх більше не збирає (лише публічні правила джерел і критичні правила організації); файли лишаються в історії git простору", len(own)))
-	}
 	w.Warnings = append(w.Warnings, w.Cfg.NormalizeEditions()...)
-	if len(w.Cfg.Editions) > 0 { // id редакції — ім'я теки на цілі: без "../" навіть у правленому вручну hive.yaml
-		if err := CheckEditions(w.Cfg.Editions); err != nil {
-			return nil, fmt.Errorf("hive.yaml: %w", err)
-		}
-	}
 	return w, nil
 }
 
@@ -309,9 +298,22 @@ func (w *WS) SaveTests(t []TestCase) error {
 	return writeYAML(filepath.Join(w.Dir, "tests.yaml"), out)
 }
 
-// CriticalFiles — файли правил критичної інформації (critical/*.yar), імена.
-func (w *WS) CriticalFiles() []string {
-	ps, _ := filepath.Glob(filepath.Join(w.Dir, "critical", "*.yar"))
+// OwnDirs — теки власних правил організації в просторі за видом (contract.Kind): виявлення — rules/org (у пакеті
+// org/, через file-index.yar), політика — rules/policy (у пакеті — в кінці docscan-policy.yar), критичні — critical/.
+var OwnDirs = map[string]string{"detection": "rules/org", "policy": "rules/policy", "critical": "critical"}
+
+// OwnFiles — імена файлів власних правил виду kind (*.yar).
+func (w *WS) OwnFiles(kind string) []string {
+	return OwnFilesIn(w.Dir, kind)
+}
+
+// OwnFilesIn — те саме для дерева простору tree (знімок на коміті).
+func OwnFilesIn(tree, kind string) []string {
+	d, ok := OwnDirs[kind]
+	if !ok {
+		return nil
+	}
+	ps, _ := filepath.Glob(filepath.Join(tree, filepath.FromSlash(d), "*.yar"))
 	var out []string
 	for _, p := range ps {
 		out = append(out, filepath.Base(p))
@@ -320,10 +322,16 @@ func (w *WS) CriticalFiles() []string {
 	return out
 }
 
-// CriticalPath — шлях до файлу критичних правил.
-func (w *WS) CriticalPath(name string) string {
-	return filepath.Join(w.Dir, "critical", filepath.Base(name))
+// OwnPath — шлях до файлу власних правил виду kind.
+func (w *WS) OwnPath(kind, name string) string {
+	return filepath.Join(w.Dir, filepath.FromSlash(OwnDirs[kind]), filepath.Base(name))
 }
+
+// CriticalFiles — файли правил критичної інформації (critical/*.yar), імена.
+func (w *WS) CriticalFiles() []string { return w.OwnFiles("critical") }
+
+// CriticalPath — шлях до файлу критичних правил.
+func (w *WS) CriticalPath(name string) string { return w.OwnPath("critical", name) }
 
 // Commit — зафіксувати всі зміни (author — хто зробив дію). Бінарні файли в git не потрапляють.
 func (w *WS) Commit(msg, author string) (string, error) {

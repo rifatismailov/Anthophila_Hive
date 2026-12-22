@@ -448,7 +448,7 @@ func TestLoginTwoTabs(t *testing.T) {
 	}
 }
 
-// Регресія: посилання зі сторінок мають відкриватися (раніше шлях з «/» кодувався двічі: critical%252Fzsu.yar).
+// Регресія: посилання зі сторінок мають відкриватися (раніше шлях з «/» кодувався двічі: critical%252Fclassified.yar).
 func TestLinksFromPagesOpen(t *testing.T) {
 	s, ts, _ := setup(t)
 	importCritical(t, s, t.TempDir())
@@ -467,19 +467,19 @@ func TestLinksFromPagesOpen(t *testing.T) {
 	if seen < 3 {
 		t.Fatalf("only %d links checked", seen)
 	}
-	if body := get(t, ts, "/rule?ws=org&origin=critical&file=critical%2Fzsu.yar&name=crit_x"); !strings.Contains(body, "службов") {
+	if body := get(t, ts, "/rule?ws=org&origin=critical&file=critical%2Fclassified.yar&name=crit_x"); !strings.Contains(body, "службов") {
 		t.Fatalf("critical rule page:\n%s", body)
 	}
 }
 
-// importCritical — критичне правило crit_x (critical/zsu.yar) і документ tests/match/doc.txt («inc-marker»), як з
+// importCritical — критичне правило crit_x (critical/classified.yar) і документ tests/match/doc.txt («inc-marker»), як з
 // репозиторію docscan-critical.
 func importCritical(t *testing.T, s *Server, dir string) {
 	t.Helper()
 	repo := filepath.Join(dir, "docscan-critical")
 	os.MkdirAll(filepath.Join(repo, "critical"), 0o755)
 	os.MkdirAll(filepath.Join(repo, "tests", "match"), 0o755)
-	os.WriteFile(filepath.Join(repo, "critical", "zsu.yar"), []byte("rule crit_x { meta: description = \"x\" category = \"x\" owner = \"x\" strings: $a = \"службов\" $b = \"inc-marker\" condition: any of them }\n"), 0o644)
+	os.WriteFile(filepath.Join(repo, "critical", "classified.yar"), []byte("rule crit_x {\n meta:\n  description = \"x\"\n  category = \"x\"\n  owner = \"x\"\n strings:\n  $a = \"службов\"\n  $b = \"inc-marker\"\n condition:\n  any of them\n}\n"), 0o644)
 	os.WriteFile(filepath.Join(repo, "tests", "match", "doc.txt"), []byte("hello inc-marker"), 0o644)
 	if _, _, err := s.app.ImportCritical(mustWS(t, s), repo, "admin"); err != nil {
 		t.Fatal(err)
@@ -516,34 +516,8 @@ func TestDocsPageAndHelpLinks(t *testing.T) {
 // з окремою позначкою, завантаження пакета редакції.
 func TestEditionsWeb(t *testing.T) {
 	s, ts, d := setup(t)
-	if body := get(t, ts, "/editions?ws=org"); !strings.Contains(body, "Повна") || !strings.Contains(body, "за замовчуванням") {
+	if body := get(t, ts, "/editions?ws=org"); !strings.Contains(body, "Повна") {
 		t.Fatalf("editions page:\n%s", body)
-	}
-	v := url.Values{"n": {"3"},
-		"e0_id": {"full"}, "e0_title": {"Повна"}, "e0_rules": {"on"}, "e0_critical": {"on"}, "e0_white": {"on"},
-		"e1_id": {"vendor"}, "e1_title": {"Лише джерела"}, "e1_desc": {"без нічого свого"}, "e1_rules": {"on"},
-		"e2_id": {""}}
-	if _, body, _ := postForm(t, s, ts, "/editions/save", v); !strings.Contains(body, "exceptions go only into an edition without rules") {
-		t.Fatalf("exceptions in a rules edition accepted:\n%s", body)
-	}
-	v.Set("e0_white", "")
-	v.Set("n", "4")
-	v.Set("e2_id", "lists")
-	v.Set("e2_title", "Винятки")
-	v.Set("e2_white", "on")
-	v.Set("e3_id", "")
-	if code, body, _ := postForm(t, s, ts, "/editions/save", v); code != http.StatusSeeOther {
-		t.Fatalf("save %d %s", code, body)
-	}
-	ws, _ := s.app.WS("org")
-	if len(ws.Cfg.Editions) != 3 || ws.Cfg.Editions[1].Description != "без нічого свого" {
-		t.Fatalf("saved %+v", ws.Cfg.Editions)
-	}
-	v.Set("e1_critical", "on")
-	v.Set("e1_rules", "")
-	v.Set("e1_white", "on")
-	if _, body, _ := postForm(t, s, ts, "/editions/save", v); !strings.Contains(body, "need the rules package") {
-		t.Fatalf("critical without rules accepted:\n%s", body)
 	}
 	bare := filepath.Join(d, "pollen.git")
 	if _, err := (&gitx.Repo{}).Run("init", "-q", "--bare", bare); err != nil {
@@ -559,7 +533,7 @@ func TestEditionsWeb(t *testing.T) {
 		t.Fatalf("build %d %s", code, body)
 	}
 	page := get(t, ts, "/release?ws=org&v=v1.0.1")
-	if !strings.Contains(page, "Лише джерела") || !strings.Contains(page, "edition=vendor&amp;file=mirror") {
+	if !strings.Contains(page, "Лише правила джерел") || !strings.Contains(page, "edition=vendor&amp;file=mirror") {
 		t.Fatalf("release page without editions:\n%s", page)
 	}
 	// підтвердження: публічна ціль + дані організації — без позначки не публікується
@@ -819,7 +793,7 @@ func TestWorkspaceTransfer(t *testing.T) {
 		t.Fatalf("import: %v %d %s", err, resp.StatusCode, b)
 	}
 	dst := filepath.Join(d, "data", "workspaces", "copy")
-	for _, f := range []string{"lists/whitelist.json", "critical/zsu.yar", "tests.yaml"} {
+	for _, f := range []string{"lists/whitelist.json", "critical/classified.yar", "tests.yaml"} {
 		a, _ := os.ReadFile(filepath.Join(d, "data", "workspaces", "org", f))
 		b, err := os.ReadFile(filepath.Join(dst, f))
 		if err != nil || !bytes.Equal(a, b) {
@@ -856,7 +830,7 @@ func TestCreateWithTemplate(t *testing.T) {
 			t.Fatalf("template file %s: %v", f, err)
 		}
 	}
-	for _, f := range []string{"lists/whitelist.json", "critical/zsu.yar", "tests.yaml"} {
+	for _, f := range []string{"lists/whitelist.json", "critical/classified.yar", "tests.yaml"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			t.Fatalf("organisation data in the template: %s", f)
 		}

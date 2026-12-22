@@ -46,7 +46,7 @@ var (
 	ruleHeadFull = regexp.MustCompile(`(?m)(?:^|[\s}])((?:(?:private|global)\s+)*)rule\s+([A-Za-z_][A-Za-z0-9_]*)\s*(:[^{]*)?\{`)
 	importRe     = regexp.MustCompile(`(?m)^[ \t]*import[ \t]+"([^"]+)"`)
 	sectionRe    = regexp.MustCompile(`\b(meta|strings|condition)\s*:`)
-	metaRe       = regexp.MustCompile(`(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*("(?:[^"\\\n]|\\.)*"|-?[0-9]+|true|false)`)
+	metaRe       = regexp.MustCompile(`(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)\s*=\s*("(?:[^"\\\n]|\\.)*"|-?[0-9]+|true|false)`) // і в рядок: meta: a = "x" b = 1
 	identRe      = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 )
 

@@ -52,11 +52,11 @@ func TestRefusesBinaries(t *testing.T) {
 		t.Fatalf("binary committed: %v", err)
 	}
 	os.Remove(filepath.Join(d, "critical", "sample.yar"))
-	os.WriteFile(filepath.Join(d, "critical", "zsu.yar"), []byte("rule crit { strings: $a = \"службов\" condition: $a }\r\n"), 0o644)
+	os.WriteFile(filepath.Join(d, "critical", "classified.yar"), []byte("rule crit { strings: $a = \"службов\" condition: $a }\r\n"), 0o644)
 	if _, err := w.Commit("rule", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.CriticalFiles(); len(got) != 1 || got[0] != "zsu.yar" {
+	if got := w.CriticalFiles(); len(got) != 1 || got[0] != "classified.yar" {
 		t.Fatalf("critical files %v", got)
 	}
 }
@@ -120,30 +120,28 @@ editions:
 	if err := os.WriteFile(filepath.Join(d, "hive.yaml"), []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	os.MkdirAll(filepath.Join(d, "rules", "org"), 0o755)
-	os.WriteFile(filepath.Join(d, "rules", "org", "inc.yar"), []byte("rule ORG_X { condition: false }\n"), 0o644)
 	w, err := Open(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ws := strings.Join(w.Warnings, "\n")
-	for _, x := range []string{"editions[0].own", "rules/org: 1", "той самий склад, що й full", "редакції gone більше немає", "black-only: нічого публікувати"} {
+	for _, x := range []string{"hive.yaml: editions —", "редакції full-black більше немає — публікується full", "редакції gone більше немає"} {
 		if !strings.Contains(ws, x) {
 			t.Errorf("no warning about %s:\n%s", x, ws)
 		}
 	}
-	// full без винятків (вони лише в редакції без правил), full-black — той самий склад: прибрано, ціль бере full
-	if len(w.Cfg.Editions) != 3 || w.Cfg.Editions[0].White || w.Cfg.Editions[1].ID != "nocrit-black" || w.Cfg.Editions[2].ID != "lists" {
-		t.Fatalf("editions %+v", w.Cfg.Editions)
-	}
-	if got := strings.Join(w.Cfg.Targets[0].Editions, ","); got != "full,nocrit-black" {
+	// редакції фіксовані: full-black -> full, nocrit-black -> nocrit, gone — не публікується
+	if got := strings.Join(w.Cfg.Targets[0].Editions, ","); got != "full,nocrit" {
 		t.Fatalf("target editions %s\n%s", got, strings.Join(w.Warnings, "\n"))
+	}
+	if len(w.Cfg.EditionList()) != 4 {
+		t.Fatalf("editions %+v", w.Cfg.EditionList())
 	}
 	if err := w.SaveConfig(); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(d, "hive.yaml"))
-	for _, x := range []string{"lab:", "feeds:", "black:", "own:", "abuse_ch", "black-only"} {
+	for _, x := range []string{"lab:", "feeds:", "black:", "own:", "abuse_ch", "black-only", "\neditions:"} {
 		if strings.Contains(string(b), x) {
 			t.Fatalf("%q left in hive.yaml:\n%s", x, b)
 		}

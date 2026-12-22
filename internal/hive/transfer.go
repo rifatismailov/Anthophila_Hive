@@ -30,7 +30,7 @@ import (
 var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // transferFiles — що з теки простору йде в архів.
-var transferFiles = []string{"base/", "critical/", "lists/whitelist.json", "vendor/", "sources/", "decisions.yaml", "tests.yaml"}
+var transferFiles = []string{"base/", "critical/", "rules/org/", "rules/policy/", "lists/whitelist.json", "vendor/", "sources/", "decisions.yaml", "tests.yaml"}
 
 // transferConfig — частина hive.yaml, що переноситься.
 type transferConfig struct {
@@ -102,7 +102,7 @@ func (a *App) ExportWS(w *workspace.WS, out string) (files, blobs int, err error
 		}
 		files++
 	}
-	tc := transferConfig{From: w.Cfg.Name, At: time.Now().UTC().Format(time.RFC3339), Editions: w.Cfg.Editions}
+	tc := transferConfig{From: w.Cfg.Name, At: time.Now().UTC().Format(time.RFC3339)}
 	cb, _ := yaml.Marshal(tc)
 	if err := add("transfer.yaml", cb); err != nil {
 		return 0, 0, err
@@ -224,15 +224,8 @@ func (a *App) ImportWS(w *workspace.WS, from, who string) (files, blobs int, ski
 	if tc == nil {
 		return files, blobs, skipped, fmt.Errorf("%s: no transfer.yaml - not made by hive ws export", from)
 	}
-	if len(tc.Editions) > 0 { // старі редакції — як під час відкриття старого hive.yaml
-		c := workspace.Config{Editions: tc.Editions}
-		for _, x := range c.NormalizeEditions() {
-			skipped = append(skipped, x)
-		}
-		if err := workspace.CheckEditions(c.Editions); err != nil {
-			return files, blobs, skipped, err
-		}
-		w.Cfg.Editions = c.Editions
+	if len(tc.Editions) > 0 { // старий архів: редакції тепер фіксовані
+		skipped = append(skipped, fmt.Sprintf("transfer.yaml: %d edition(s) — редакції тепер фіксовані (full, nocrit, vendor, lists)", len(tc.Editions)))
 	}
 	if err := w.SaveConfig(); err != nil {
 		return files, blobs, skipped, err

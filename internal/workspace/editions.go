@@ -13,7 +13,8 @@ type Edition struct {
 	Rules       bool   `yaml:"rules"`    // пакет правил (правила виявлення джерел завжди, якщо Rules)
 	Critical    bool   `yaml:"critical"` // правила критичної інформації (critical/)
 	White       bool   `yaml:"white"`    // винятки (whitelist.json)
-	// NoPolicy — без docscan-policy.yar (лише вендорні правила; docscan-index.yar підключає тільки file-index.yar)
+	// NoPolicy — лише вендорні правила: без docscan-policy.yar і без власних правил організації (виявлення й
+	// політики); docscan-index.yar підключає тільки file-index.yar
 	NoPolicy bool `yaml:"no_policy,omitempty"`
 }
 
@@ -58,6 +59,9 @@ func (e Edition) Contents() string {
 			add("policy DocScan")
 		}
 		add("правила виявлення джерел")
+		if !e.NoPolicy {
+			add("власні правила організації")
+		}
 		if e.Critical {
 			add("критичні правила")
 		}
@@ -71,14 +75,14 @@ func (e Edition) Contents() string {
 	return s
 }
 
-// DefaultEditions — набір за замовчуванням (змінюється на сторінці «Редакції»). Id — частина адреси для ПК
+// DefaultEditions — фіксований набір редакцій. Id — частина адреси для ПК
 // (rules.mirror.url = <ціль>/<id>). Винятки — лише в редакції без правил (lists.url на ПК — окремий канал).
 func DefaultEditions() []Edition {
 	return []Edition{
 		{ID: "full", Title: "Повна", Rules: true, Critical: true,
-			Description: "Правила виявлення джерел і правила критичної інформації. Основа правил DocScan за замовчуванням."},
+			Description: "Policy DocScan, правила виявлення джерел, власні правила організації (виявлення, політики) і критичні правила. Основа правил DocScan за замовчуванням."},
 		{ID: "nocrit", Title: "Без критичних правил", Rules: true,
-			Description: "Правила виявлення ШПЗ з джерел, без пошуку критичної інформації в документах."},
+			Description: "Те саме, що full, без пошуку критичної інформації в документах (critical/)."},
 		{ID: "vendor", Title: "Лише правила джерел", Rules: true, NoPolicy: true,
 			Description: "Тільки вендорні правила виявлення з відкритих джерел (signature-base, YARA-Forge тощо) з рішеннями організації: без policy DocScan (docscan-policy.yar); точка входу — file-index.yar (docscan-index.yar лише підключає його)."},
 		{ID: "lists", Title: "Винятки", White: true,
@@ -90,39 +94,12 @@ func DefaultEditions() []Edition {
 // називають, публікують замість них ці (ПК треба перевести на нову адресу).
 var legacyEditions = map[string]string{"full-black": "full", "nocrit-black": "nocrit"}
 
-// NormalizeEditions — старий hive.yaml (або архів простору): винятки в редакції з правилами не публікуються (лише в редакції без правил),
-// редакція з тим самим складом, що й попередня, — не публікується; цілі, що називають прибрану редакцію, беруть ту,
-// що лишилась. Що змінено — у попередженнях.
+// NormalizeEditions — редакції фіксовані (DefaultEditions): цілі старого hive.yaml, що називають редакцію, якої
+// більше немає, публікують ту, що її замінила (full-black -> full, nocrit-black -> nocrit), або нічого. Що змінено —
+// у попередженнях.
 func (c *Config) NormalizeEditions() (warnings []string) {
-	alias := map[string]string{}
-	for k, v := range legacyEditions {
-		alias[k] = v
-	}
-	if len(c.Editions) > 0 {
-		var eds []Edition
-		seen := map[string]string{} // склад -> id
-		for _, e := range c.Editions {
-			if e.Rules && e.White {
-				e.White = false
-				warnings = append(warnings, fmt.Sprintf("редакція %s: винятки тепер лише в редакції без правил (lists.url) — у пакет правил не йдуть", e.ID))
-			}
-			if !e.Rules && !e.White {
-				warnings = append(warnings, fmt.Sprintf("редакція %s: нічого публікувати — прибрано", e.ID))
-				continue
-			}
-			k := fmt.Sprintf("%s|%v", e.Variant(), e.White)
-			if id, ok := seen[k]; ok {
-				alias[e.ID] = id
-				warnings = append(warnings, fmt.Sprintf("редакція %s: той самий склад, що й %s — не публікується (ПК, що її читають, переведіть на %s)", e.ID, id, id))
-				continue
-			}
-			seen[k] = e.ID
-			eds = append(eds, e)
-		}
-		c.Editions = eds
-	}
 	have := map[string]bool{}
-	for _, e := range c.EditionList() {
+	for _, e := range DefaultEditions() {
 		have[e.ID] = true
 	}
 	for i := range c.Targets {
@@ -134,9 +111,9 @@ func (c *Config) NormalizeEditions() (warnings []string) {
 		in := map[string]bool{}
 		for _, id := range t.Editions {
 			n := id
-			if !have[n] && have[alias[n]] {
-				n = alias[n]
-				warnings = append(warnings, fmt.Sprintf("ціль %s: редакції %s більше немає — публікується %s", t.ID, id, n))
+			if !have[n] && have[legacyEditions[n]] {
+				n = legacyEditions[n]
+				warnings = append(warnings, fmt.Sprintf("ціль %s: редакції %s більше немає — публікується %s (ПК переведіть на …/%s)", t.ID, id, n, n))
 			}
 			if !have[n] {
 				warnings = append(warnings, fmt.Sprintf("ціль %s: редакції %s більше немає — не публікується", t.ID, id))
@@ -149,20 +126,15 @@ func (c *Config) NormalizeEditions() (warnings []string) {
 		}
 		if len(ids) == 0 { // порожньо = «усі редакції»: так не можна — ціль лишається без редакцій до правки
 			ids = []string{"-"}
-			warnings = append(warnings, fmt.Sprintf("ціль %s: жодної з її редакцій більше немає — оберіть редакції на сторінці «Редакції»", t.ID))
+			warnings = append(warnings, fmt.Sprintf("ціль %s: жодної з її редакцій більше немає — оберіть редакції цілі в налаштуваннях", t.ID))
 		}
 		t.Editions = ids
 	}
 	return warnings
 }
 
-// EditionList — редакції простору (налаштовані або за замовчуванням).
-func (c Config) EditionList() []Edition {
-	if len(c.Editions) > 0 {
-		return c.Editions
-	}
-	return DefaultEditions()
-}
+// EditionList — редакції (фіксований набір).
+func (c Config) EditionList() []Edition { return DefaultEditions() }
 
 // Edition — редакція за id.
 func (c Config) Edition(id string) (*Edition, error) {
@@ -171,34 +143,7 @@ func (c Config) Edition(id string) (*Edition, error) {
 			return &e, nil
 		}
 	}
-	return nil, fmt.Errorf("no edition %q in workspace %s", id, c.Name)
-}
-
-// CheckEditions — перевірка набору редакцій.
-func CheckEditions(es []Edition) error {
-	seen := map[string]bool{}
-	for _, e := range es {
-		if !ValidID(e.ID) {
-			return fmt.Errorf("edition id %q: lowercase latin letters, digits, . _ -", e.ID)
-		}
-		if seen[e.ID] {
-			return fmt.Errorf("edition %s twice", e.ID)
-		}
-		seen[e.ID] = true
-		if e.Title == "" {
-			return fmt.Errorf("edition %s: a title is needed", e.ID)
-		}
-		if !e.Rules && !e.White {
-			return fmt.Errorf("edition %s: neither rules nor exceptions", e.ID)
-		}
-		if !e.Rules && (e.Critical || e.NoPolicy) {
-			return fmt.Errorf("edition %s: critical rules / no_policy need the rules package", e.ID)
-		}
-		if e.Rules && e.White {
-			return fmt.Errorf("edition %s: exceptions go only into an edition without rules (PCs take them from lists.url)", e.ID)
-		}
-	}
-	return nil
+	return nil, fmt.Errorf("no edition %q (editions: full, nocrit, vendor, lists)", id)
 }
 
 // TargetEditions — редакції, які публікуються в ціль.

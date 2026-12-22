@@ -320,7 +320,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"/lists": s.lists, "/lists/add": s.listsAdd, "/lists/remove": s.listsRemove, "/lists/publish": s.listsPublish,
 		"/sources": s.sources, "/sources/add": s.sourcesAdd, "/sources/pin": s.sourcesPin,
 		"/import/critical": s.importCritical, "/import/list": s.importList,
-		"/releases": s.releases, "/build": s.build, "/release": s.release, "/release/download": s.releaseDownload, "/editions": s.editionsPage, "/editions/save": s.editionsSave, "/publish": s.publish, "/approve": s.approve,
+		"/releases": s.releases, "/build": s.build, "/release": s.release, "/release/download": s.releaseDownload, "/editions": s.editionsPage, "/publish": s.publish, "/approve": s.approve,
 		"/logout": s.logout, "/docs": s.docs,
 	}
 	for _, m := range []map[string]func(http.ResponseWriter, *http.Request){s.adminRoutes(), s.vendorRoutes(), s.accountRoutes(), s.scheduleRoutes()} {

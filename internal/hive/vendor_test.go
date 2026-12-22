@@ -38,7 +38,7 @@ func TestVendorGeneratorFlow(t *testing.T) {
 	up, _ := gitx.Init(filepath.Join(d, "upstream"))
 	put(t, up.Dir, map[string]string{
 		"yara/apt.yar":   "rule APT_A { strings: $a = \"apt-a\" condition: uint16(0) == 0x5A4D and $a }\nrule Old_FP { condition: false }\nrule Lnx_Thing { condition: uint32(0) == 0x464c457f }\n",
-		"yara/ind.yar":   "rule Indicator_X { strings: $a = \"x\" condition: $a }\n",
+		"yara/ind.yar":   "rule Indicator_X { strings: $a = \"indicator-x\" condition: $a }\n",
 		"yara/other.yar": "rule Not_Selected { condition: false }\n",
 		"LICENSE":        "MIT\r\n",
 	})
@@ -94,7 +94,7 @@ func TestVendorGeneratorFlow(t *testing.T) {
 	if a.Tools.Configured() {
 		b, err := a.Build(w, "patch", false, "t")
 		if err != nil || !b.OK() {
-			t.Fatalf("build: %v", err)
+			t.Fatalf("build: %v %+v", err, b.Contract)
 		}
 		zipFiles := b.FileSHA
 		if _, ok := zipFiles["general/stale.yar"]; ok {

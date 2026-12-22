@@ -179,9 +179,10 @@ func (t Tools) Probe() (Info, error) {
 
 // CompileIndex — пробна компіляція так, як її робить updater перед заміною правил:
 //
-//	yarac -w -d filename= -d filepath= -d extension= -d filetype= -d owner= <dir>/docscan-index.yar <out>   (cwd = dir)
+//	yarac -d filename= -d filepath= -d extension= -d filetype= -d owner= <dir>/docscan-index.yar <out>   (cwd = dir)
 //
-// updater/rules.go: compileRules.
+// updater/rules.go: compileRules (там -w). Тут без -w: контракт DocScan — жодного попередження «slowing down
+// scanning» (одне повільне правило гальмує скан кожного файлу на кожному ПК), інші попередження не заважають.
 func (t Tools) CompileIndex(dir string) error {
 	tmp, err := os.MkdirTemp("", "hive-compile-")
 	if err != nil {
@@ -189,7 +190,7 @@ func (t Tools) CompileIndex(dir string) error {
 	}
 	defer os.RemoveAll(tmp)
 	out := filepath.Join(tmp, "rules-test.yarc")
-	args := []string{"-w"}
+	args := []string{}
 	for _, e := range Externals {
 		args = append(args, "-d", e+"=")
 	}
@@ -201,7 +202,28 @@ func (t Tools) CompileIndex(dir string) error {
 	if _, serr := os.Stat(out); r.ExitCode != 0 || serr != nil {
 		return fmt.Errorf("yarac: exit %d %s", r.ExitCode, strings.TrimSpace(r.Output))
 	}
+	if slow := SlowWarnings(r.Output); len(slow) > 0 {
+		return fmt.Errorf("yarac: %d slow rule warning(s) - DocScan takes no rule that slows down scanning: %s", len(slow), strings.Join(first(slow, 5), "; "))
+	}
 	return nil
+}
+
+// SlowWarnings — попередження yarac про повільні правила («slowing down scanning», «may slow down»).
+func SlowWarnings(out string) []string {
+	var w []string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(strings.ToLower(l), "warning") && strings.Contains(strings.ToLower(l), "slow") {
+			w = append(w, strings.TrimSpace(l))
+		}
+	}
+	return w
+}
+
+func first(s []string, n int) []string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
 }
 
 // CompileCritical — critical/*.yar компілюються разом так, як yara64 робить це на скануванні

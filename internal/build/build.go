@@ -254,6 +254,92 @@ func Files(in Input) (map[string][]byte, []string, error) {
 			}
 		}
 	}
+	// власні правила організації (не в редакції «лише вендорні»): політика — в кінці docscan-policy.yar, виявлення —
+	// org/<ім'я>.yar через file-index.yar; увесь набір — за контрактом DocScan (contract.CheckSet)
+	set := contract.SetInput{Vendor: map[string]string{}, BasePolicy: map[string]string{}, Own: map[contract.Kind]map[string][]byte{}}
+	for p, b := range files {
+		if !source.IsRulesFile(p) || strings.HasPrefix(p, "critical/") {
+			continue
+		}
+		for _, r := range yaraparse.RuleNames(string(b)) {
+			if p == "docscan-policy.yar" {
+				set.BasePolicy[r.Name] = p
+			} else {
+				set.Vendor[r.Name] = p
+			}
+		}
+	}
+	for _, k := range contract.Kinds {
+		set.Own[k] = map[string][]byte{}
+		for _, n := range workspace.OwnFilesIn(in.WSTree, string(k)) {
+			b, err := os.ReadFile(filepath.Join(in.WSTree, filepath.FromSlash(workspace.OwnDirs[string(k)]), n))
+			if err != nil {
+				return nil, nil, err
+			}
+			set.Own[k][n] = b
+		}
+	}
+	if !in.NoPolicy {
+		if pol := set.Own[contract.Policy]; len(pol) > 0 {
+			base, ok := files["docscan-policy.yar"]
+			if !ok {
+				return nil, nil, fmt.Errorf("no docscan-policy.yar in source %s to add the organisation's policy rules to", in.SourceID)
+			}
+			var b strings.Builder
+			b.Write(base)
+			if !bytes.HasSuffix(base, []byte("\n")) {
+				b.WriteByte('\n')
+			}
+			for _, n := range sortedNames(pol) {
+				fmt.Fprintf(&b, "\n// ======== Organisation policy rules: rules/policy/%s (Anthophila_Hive)\n", n)
+				b.WriteString(importDocscanRe.ReplaceAllString(string(pol[n]), ""))
+				if !bytes.HasSuffix(pol[n], []byte("\n")) {
+					b.WriteByte('\n')
+				}
+			}
+			files["docscan-policy.yar"] = []byte(b.String())
+			notes = append(notes, fmt.Sprintf("%d organisation policy file(s) added to docscan-policy.yar", len(pol)))
+		}
+		if det := set.Own[contract.Detection]; len(det) > 0 {
+			fi, ok := files["file-index.yar"]
+			if !ok {
+				return nil, nil, fmt.Errorf("source %s has no file-index.yar to include the organisation's detection rules from", in.SourceID)
+			}
+			var inc strings.Builder
+			inc.Write(fi)
+			if !bytes.HasSuffix(fi, []byte("\n")) {
+				inc.WriteByte('\n')
+			}
+			inc.WriteString("\n// Organisation detection rules (Anthophila_Hive workspace rules/org/)\n")
+			for _, n := range sortedNames(det) {
+				pkg := "org/" + n
+				if _, ok := files[pkg]; ok {
+					return nil, nil, fmt.Errorf("%s is already in source %s", pkg, in.SourceID)
+				}
+				files[pkg] = det[n]
+				fmt.Fprintf(&inc, "include \"%s\"\n", pkg)
+			}
+			files["file-index.yar"] = []byte(inc.String())
+			notes = append(notes, fmt.Sprintf("%d organisation detection file(s) included from file-index.yar", len(det)))
+		}
+	}
+	set.FileIndex = files["file-index.yar"]
+	var errs []string
+	for _, f := range contract.CheckSet(set) {
+		if f.Level == "error" {
+			errs = append(errs, f.String())
+		} else {
+			notes = append(notes, f.String())
+		}
+	}
+	if len(errs) > 0 {
+		more := ""
+		if len(errs) > 10 {
+			more, errs = fmt.Sprintf(" (and %d more)", len(errs)-10), errs[:10]
+		}
+		return nil, nil, fmt.Errorf("the rules break the DocScan contract%s:\n  %s", more, strings.Join(errs, "\n  "))
+	}
+
 	// критичні правила простору
 	crit, _ := filepath.Glob(filepath.Join(in.WSTree, "critical", "*.yar"))
 	if in.NoCritical {
@@ -449,6 +535,17 @@ func Build(in Input, o Options) (*Result, error) {
 		r.Notes = append(r.Notes, "critical tests not run: no DocScan yara")
 	}
 	return r, nil
+}
+
+var importDocscanRe = regexp.MustCompile(`(?m)^[ \t]*import[ \t]+"docscan"[ \t]*\r?\n?`)
+
+func sortedNames(m map[string][]byte) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func dirIf(d string) string {

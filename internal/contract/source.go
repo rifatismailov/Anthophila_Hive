@@ -249,7 +249,8 @@ type stringDef struct {
 	regex    bool
 }
 
-var stringDefRe = regexp.MustCompile(`(?m)^\s*(\$[A-Za-z0-9_]*)\s*=\s*("(?:[^"\\\n]|\\.)*"|/(?:[^/\\\n]|\\.)*/[is]*)`)
+// stringDefRe — визначення рядка ($x = "..." або /.../), і кілька в одному рядку.
+var stringDefRe = regexp.MustCompile(`(?:^|\s)(\$[A-Za-z0-9_]*)\s*=\s*("(?:[^"\\\n]|\\.)*"|/(?:[^/\\\n]|\\.)*/[is]*)`)
 
 func stringDefs(strs string) []stringDef {
 	var out []stringDef
