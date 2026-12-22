@@ -90,10 +90,18 @@ func TestFiles(t *testing.T) {
 	if _, _, err := Files(in); err == nil || !strings.Contains(err.Error(), "uses it") {
 		t.Fatalf("dependency: %v", err)
 	}
-	// застаріле рішення
-	in.Decisions = []workspace.Decision{{Source: "s", File: "general/a.yar", Rule: "Gone", Status: "drop", Reason: "x"}}
-	if _, _, err := Files(in); err == nil || !strings.Contains(err.Error(), "stale") {
-		t.Fatalf("stale: %v", err)
+	// застаріле рішення: правила в джерелі більше немає — лише примітка, збирання йде (автоматика не зупиняється)
+	in.Decisions = []workspace.Decision{{Source: "s", File: "general/a.yar", Rule: "Gone", Status: "drop", Reason: "x"},
+		{Source: "s", File: "general/gone.yar", Rule: "AlsoGone", Status: "drop", Reason: "x"}}
+	_, notes, err := Files(in)
+	if err != nil || !strings.Contains(strings.Join(notes, "\n"), "2 drop decision(s) no longer apply") {
+		t.Fatalf("stale: %v %v", err, notes)
+	}
+	// правило переїхало в інший файл джерела — рішення діє там
+	in.Decisions = []workspace.Decision{{Source: "s", File: "general/old.yar", Rule: "B", Status: "drop", Reason: "x"}}
+	mf, _, err := Files(in)
+	if err != nil || strings.Contains(string(mf["general/a.yar"]), "rule B") {
+		t.Fatalf("moved rule not dropped: %v\n%s", err, mf["general/a.yar"])
 	}
 }
 

@@ -34,6 +34,7 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/source"
 	"github.com/rifatismailov/Anthophila_Hive/internal/store"
+	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 	"github.com/rifatismailov/Anthophila_Hive/internal/yaraparse"
 	"gopkg.in/yaml.v3"
@@ -363,6 +364,10 @@ func (a *App) updateSources(w *workspace.WS, who string) ([]string, error) {
 	changed := false
 	for i, s := range cfg.Sources {
 		if s.IsRelease() {
+			// zip-реліз: закріплене має бути в кеші (генератор бере лише завантажене); sha256 звіряє Fetch
+			if _, err := vc.Fetch(s, ""); err != nil {
+				return out, fmt.Errorf("%s: %w", s.Name, err)
+			}
 			// YARA-Forge: дзеркало Hive щодня забирає новий реліз з sha256 — закріпити найновіший
 			if s.Name != "yara-forge" {
 				continue
@@ -384,6 +389,15 @@ func (a *App) updateSources(w *workspace.WS, who string) ([]string, error) {
 			}
 			if sum == "" {
 				continue // у дзеркалі немає саме цього файлу
+			}
+			// завантажити в кеш зараз (генератор бере лише завантажене) і звірити sha256 з дзеркалом
+			ns := vendor.Source{Name: s.Name, URL: nu, Pin: "release:" + rels[0].Tag, SHA256: sum}
+			got, err := vc.Fetch(ns, "")
+			if err != nil {
+				return out, fmt.Errorf("yara-forge %s: %w", rels[0].Tag, err)
+			}
+			if got != "" && got != sum {
+				return out, fmt.Errorf("yara-forge %s: sha256 %s, the mirror has %s", rels[0].Tag, first(got, 12), first(sum, 12))
 			}
 			cfg.Sources[i].URL, cfg.Sources[i].Pin, cfg.Sources[i].SHA256 = nu, "release:"+rels[0].Tag, sum
 			changed = true

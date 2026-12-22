@@ -184,18 +184,59 @@ func Files(in Input) (map[string][]byte, []string, error) {
 		byFile[d.File][d.Rule] = true
 		dropped[d.Rule] = d.File
 	}
-	for f, names := range byFile {
-		b, ok := files[f]
-		if !ok {
-			return nil, nil, fmt.Errorf("decision for %s: the file is not in source %s at %s (stale decision)", f, in.SourceID, short(in.SourceCommit))
+	// рішення — за назвою правила (назви в пакеті унікальні, contract.CheckSet): правило, що переїхало в інший файл
+	// джерела, відкидається там; правила, якого в джерелі більше немає, — лише примітка (рішення вже нічого не робить)
+	var gone []string
+	var where map[string]string // назва -> файл; будується лише тоді, коли щось переїхало
+	for _, f := range sortedKeys(byFile) {
+		names := byFile[f]
+		var missing []string
+		if b, ok := files[f]; ok {
+			var out string
+			out, missing = yaraparse.Remove(string(b), names)
+			files[f] = []byte(out)
+		} else {
+			for n := range names {
+				missing = append(missing, n)
+			}
 		}
-		out, missing := yaraparse.Remove(string(b), names)
-		if len(missing) > 0 {
-			sort.Strings(missing)
-			return nil, nil, fmt.Errorf("decision for %s: no rule %s there (stale decision)", f, strings.Join(missing, ", "))
+		if n := len(names) - len(missing); n > 0 {
+			notes = append(notes, fmt.Sprintf("%s: %d rule(s) dropped", f, n))
 		}
-		files[f] = []byte(out)
-		notes = append(notes, fmt.Sprintf("%s: %d rule(s) dropped", f, len(names)))
+		if len(missing) == 0 {
+			continue
+		}
+		if where == nil {
+			where = map[string]string{}
+			for p, b := range files {
+				if strings.HasSuffix(p, ".yar") || strings.HasSuffix(p, ".yara") {
+					for _, rn := range yaraparse.RuleNames(string(b)) {
+						where[rn.Name] = p
+					}
+				}
+			}
+		}
+		moved := map[string]map[string]bool{}
+		for _, n := range missing {
+			if p, ok := where[n]; ok && p != f {
+				if moved[p] == nil {
+					moved[p] = map[string]bool{}
+				}
+				moved[p][n] = true
+			} else {
+				gone = append(gone, n)
+			}
+		}
+		for _, p := range sortedKeys(moved) {
+			out, _ := yaraparse.Remove(string(files[p]), moved[p])
+			files[p] = []byte(out)
+			notes = append(notes, fmt.Sprintf("%s: %d rule(s) dropped (decided for %s, the rule moved)", p, len(moved[p]), f))
+		}
+	}
+	if len(gone) > 0 {
+		sort.Strings(gone)
+		notes = append(notes, fmt.Sprintf("%d drop decision(s) no longer apply - the rule is not in source %s at %s any more: %s",
+			len(gone), in.SourceID, short(in.SourceCommit), strings.Join(firstNames(gone, 20), ", ")))
 	}
 	// звіт генератора: рішення організації — окремим розділом і в підсумку (жодне правило не зникає мовчки)
 	if rep, ok := files[vendor.ReportName]; ok && in.VendorTree != "" {
@@ -566,3 +607,19 @@ var testNameRe = regexp.MustCompile(`^\d{4}_`)
 
 // TestName — ім'я документа тесту без службового номера (для звіту).
 func TestName(p string) string { return testNameRe.ReplaceAllString(filepath.Base(p), "") }
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func firstNames(s []string, n int) []string {
+	if len(s) > n {
+		return append(append([]string{}, s[:n]...), fmt.Sprintf("… (%d more)", len(s)-n))
+	}
+	return s
+}

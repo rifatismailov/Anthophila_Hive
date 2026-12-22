@@ -54,6 +54,8 @@ const usageText = `usage: hive <command> [options]
   dupes    drop-in --pattern general/yara-rules-core.yar   drop the copies from those files (one is kept)
   dupes    keep --level L1 --key KEY --member ORIGIN|FILE|NAME
   build    [--bump patch|minor|major] [--offline]    candidate release: package, signature, contract, critical tests
+  cycle    [accept --version vX.Y.Z]                 the daily cycle now (sources, generate, build, change limit, clean set,
+           publish to every target); accept - publish a release the cycle stopped on
   publish  --version vX.Y.Z --target ID              publish a built release (asks you to type the version; editions target: per-edition folders)
   lists    publish --target ID                       sign the exceptions (whitelist.json) and publish them (asks to confirm)
   releases                                           releases of the workspace
@@ -132,6 +134,29 @@ func (c common) app() (*hive.App, error) {
 		return readSecret(fmt.Sprintf("KeePassXC password for %s: ", db))
 	}
 	return a, nil
+}
+
+func printCycle(c *hive.Cycle) {
+	for _, st := range c.Steps {
+		fmt.Printf("  %-5s %-9s %s\n", st.Status, st.Name, st.Detail)
+	}
+	if c.Added+c.Removed > 0 {
+		fmt.Printf("  change: +%d / -%d rules\n", c.Added, c.Removed)
+	}
+	for k, v := range c.Clean {
+		fmt.Printf("  clean set: %s %d\n", k, v)
+	}
+	for _, r := range c.Regressions {
+		fmt.Printf("  REGRESSION %s (%s): %s -> %s  %s\n", r.Path, r.SHA256[:12], r.Was, r.Now, strings.Join(r.Reasons, "; "))
+	}
+	fmt.Printf("%s %s: %s", c.WS, c.Version, c.Outcome)
+	if c.Reason != "" {
+		fmt.Printf(" - %s", c.Reason)
+	}
+	if c.Pending {
+		fmt.Printf("\n  waits for a person: hive cycle accept --version %s", c.Version)
+	}
+	fmt.Println()
 }
 
 func say(f string, a ...any) { fmt.Printf("  "+f+"\n", a...) }
@@ -577,6 +602,33 @@ func run(cmd, sub string, args []string) error {
 			return fmt.Errorf("%s is not releasable", r.Version)
 		}
 		fmt.Printf("PASS - publish: hive publish --version %s --target <id>\n", r.Version)
+		return nil
+
+	case "cycle ", "cycle accept":
+		version := c.fs.String("version", "", "cycle accept: the stopped release")
+		c.fs.Parse(args)
+		a, w, err := open(c)
+		if err != nil {
+			return err
+		}
+		var cy *hive.Cycle
+		if sub == "accept" {
+			if *version == "" || !confirm("type the version to accept and publish it to every target: ", *version) {
+				return fmt.Errorf("not accepted")
+			}
+			cy, err = a.Accept(w, *version, who)
+		} else {
+			cy = a.RunCycle(w, who)
+		}
+		if cy != nil {
+			printCycle(cy)
+		}
+		if err != nil {
+			return err
+		}
+		if cy.Outcome != "published" && cy.Outcome != "unchanged" {
+			return fmt.Errorf("cycle: %s", cy.Outcome)
+		}
 		return nil
 
 	case "publish ":
