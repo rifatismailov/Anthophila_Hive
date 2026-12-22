@@ -1,5 +1,5 @@
 {{define "rules"}}{{template "head" .}}
-{{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}{{$d := .}}
+{{$p := .}}{{$ws := .WS.Name}}{{with .Data}}{{$d := .}}
 <h1>Власні правила організації</h1>
 <p class="hint">Три види, за контрактом DocScan. <b>Виявлення</b> (<code>rules/org/</code> → <code>org/</code> пакета, через <code>file-index.yar</code>):
 без severity, збіг — документ ≥ MEDIUM, інший файл — HIGH. <b>Політика</b> (<code>rules/policy/</code> → дописується в <code>docscan-policy.yar</code>):

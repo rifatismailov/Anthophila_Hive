@@ -24,6 +24,9 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
 	"github.com/rifatismailov/Anthophila_Hive/internal/seclog"
 	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
+	"github.com/rifatismailov/Anthophila_Hive/internal/services"
+	"github.com/rifatismailov/Anthophila_Hive/internal/web/controllers"
+	"github.com/rifatismailov/Anthophila_Hive/internal/web/views"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 	"github.com/rifatismailov/Anthophila_Hive/internal/yaraexec"
 )
@@ -109,7 +112,7 @@ func login(t *testing.T, s *Server, ts *httptest.Server, name, pass, code string
 	}
 	u, _ := url.Parse(ts.URL)
 	for _, ck := range c.Jar.Cookies(u) {
-		if ck.Name == sessionCookie {
+		if ck.Name == controllers.SessionCookie {
 			ss, err := s.app.Auth.Session(ck.Value, time.Now())
 			if err != nil {
 				t.Fatal(err)
@@ -520,7 +523,7 @@ func TestDocsPageAndHelpLinks(t *testing.T) {
 	}
 	// кожна сторінка веде «? довідкою» на розділ, що існує
 	for _, p := range []string{"/", "/sources", "/report", "/rules", "/lists", "/settings", "/keys", "/profile", "/users"} {
-		a := docAnchor(p)
+		a := views.DocAnchor(p)
 		if !strings.Contains(body, `id="`+a+`"`) {
 			t.Errorf("%s: no section #%s in the docs", p, a)
 		}
@@ -616,13 +619,13 @@ func TestScheduleAndKeys(t *testing.T) {
 	s, ts, _ := setup(t)
 	s.app.ForgeEndpoint = "http://127.0.0.1:1"
 	today := time.Now().UTC()
-	if s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 1, 0, 0, 0, time.UTC)) {
+	if s.sched.Tick(time.Date(today.Year(), today.Month(), today.Day(), 1, 0, 0, 0, time.UTC)) {
 		t.Fatal("forge checked before its hour")
 	}
-	if !s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 58, 0, 0, time.UTC)) {
+	if !s.sched.Tick(time.Date(today.Year(), today.Month(), today.Day(), 23, 58, 0, 0, time.UTC)) {
 		t.Fatal("forge not checked")
 	}
-	if s.scheduleTick(time.Date(today.Year(), today.Month(), today.Day(), 23, 59, 0, 0, time.UTC)) {
+	if s.sched.Tick(time.Date(today.Year(), today.Month(), today.Day(), 23, 59, 0, 0, time.UTC)) {
 		t.Fatal("forge checked twice a day")
 	}
 	if strings.Contains(get(t, ts, "/keys?ws=org"), "abuse.ch") {
@@ -722,12 +725,12 @@ func TestMirror(t *testing.T) {
 		t.Fatalf("security log: %s", lg)
 	}
 	// стан дзеркал: тека є і не порожня, токен читається -> /healthz 200; тека зникла -> mirror.unhealthy і 503
-	s.checkMirrors(time.Now())
+	s.svc.Mirror.Check(time.Now())
 	if c, b := get("/healthz", ""); c != 200 || strings.TrimSpace(b) != "ok" {
 		t.Fatalf("healthz: %d %q", c, b)
 	}
 	os.Rename(share, share+".gone")
-	s.checkMirrors(time.Now())
+	s.svc.Mirror.Check(time.Now())
 	if c, _ := get("/healthz", ""); c != 503 {
 		t.Fatalf("healthz with a broken mirror: %d", c)
 	}
@@ -735,7 +738,7 @@ func TestMirror(t *testing.T) {
 		t.Fatalf("no mirror.unhealthy: %s", lg)
 	}
 	os.Rename(share+".gone", share)
-	s.checkMirrors(time.Now())
+	s.svc.Mirror.Check(time.Now())
 	if lg, _ := os.ReadFile(seclogFile); !strings.Contains(string(lg), `"hive_event":"mirror.recovered"`) {
 		t.Fatalf("no mirror.recovered: %s", lg)
 	}
@@ -858,11 +861,11 @@ func TestCreateWithTemplate(t *testing.T) {
 // Заготовки правил на сторінці «Правила» самі проходять контракт DocScan.
 func TestRuleTemplatesPassContract(t *testing.T) {
 	for _, k := range contract.Kinds {
-		src := ruleTemplate(string(k))
+		name, src := services.RuleTemplate(string(k))
 		if src == "" {
 			t.Fatalf("%s: no template", k)
 		}
-		if errs := contract.Errors(contract.CheckFile(k, ruleTemplateName[string(k)], []byte(src))); len(errs) > 0 {
+		if errs := contract.Errors(contract.CheckFile(k, name, []byte(src))); len(errs) > 0 {
 			t.Errorf("%s template: %v", k, errs)
 		}
 	}
@@ -902,11 +905,11 @@ func TestRulesAutomationCycleWeb(t *testing.T) {
 		t.Fatalf("clean set %d %s", code, body)
 	}
 	// правило зберігається лише після перевірки; порушення контракту — сторінка з причиною, файлу немає
-	bad := strings.Replace(ruleTemplate("detection"), `date = "`, `severity = "HIGH"`+"\n        date = \"", 1)
+	bad := strings.Replace(detectionTemplate(), `date = "`, `severity = "HIGH"`+"\n        date = \"", 1)
 	if code, body, _ := postForm(t, s, ts, "/rules/save", url.Values{"kind": {"detection"}, "name": {"org-detection.yar"}, "text": {bad}, "new": {"1"}}); code != http.StatusBadRequest || !strings.Contains(body, "severity") {
 		t.Fatalf("rule with meta.severity saved: %d", code)
 	}
-	if code, body, _ := postForm(t, s, ts, "/rules/save", url.Values{"kind": {"detection"}, "name": {"org-detection.yar"}, "text": {ruleTemplate("detection")}, "new": {"1"}}); code != http.StatusSeeOther {
+	if code, body, _ := postForm(t, s, ts, "/rules/save", url.Values{"kind": {"detection"}, "name": {"org-detection.yar"}, "text": {detectionTemplate()}, "new": {"1"}}); code != http.StatusSeeOther {
 		t.Fatalf("save %d %s", code, body)
 	}
 	if _, err := os.Stat(mustWS(t, s).OwnPath("detection", "org-detection.yar")); err != nil {
@@ -923,4 +926,9 @@ func TestRulesAutomationCycleWeb(t *testing.T) {
 	if home := get(t, ts, "/?ws=org"); !strings.Contains(home, "Останній цикл") {
 		t.Fatal("state page without the cycle")
 	}
+}
+
+func detectionTemplate() string {
+	_, src := services.RuleTemplate("detection")
+	return src
 }

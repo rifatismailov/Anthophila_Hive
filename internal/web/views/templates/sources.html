@@ -6,7 +6,7 @@
 генератор відкидає непридатне (не Windows, точні копії L0 / L1, повільні, список DROP) з причиною у
 {{if .Report}}<a href="/report{{template "wsq" $p}}">звіті генератора</a>{{else}}звіті генератора{{end}}. Схожі правила (L2–L4) — у звіті, на перегляд.</p>
 
-{{if .Cfg}}
+{{if .Vendor}}
 <section class="card"><h2>Джерела правил виявлення</h2>
 <table><tr><th>джерело</th><th>закріплено</th><th>файлів → куди</th><th>адреса</th><th></th></tr>
 {{range .Sources}}<tr><td><b>{{.Name}}</b></td><td class="nw"><code>{{pin .Pin}}</code>{{if .SHA256}}<br><small>sha256 {{short .SHA256}}</small>{{end}}</td>
@@ -16,7 +16,7 @@
 <label>Введіть назву <input name="confirm" required autocomplete="off" size="16" placeholder="{{.Name}}"></label>
 <button class="small danger">Прибрати джерело і його файли</button></form></details>{{end}}</td></tr>
 {{else}}<tr><td colspan="5">джерел ще немає</td></tr>{{end}}</table>
-<p class="hint">Відкинуто за назвою (DROP): {{len .Cfg.Drop}} · лише індикатор (INFO): {{len .Cfg.Info}} · старші за {{.Cfg.OldYear}} — відкидаються.
+<p class="hint">Відкинуто за назвою (DROP): {{.Vendor.Drop}} · лише індикатор (INFO): {{.Vendor.Info}} · старші за {{.Vendor.OldYear}} — відкидаються.
 Ці переліки — у <code>vendor/config.yaml</code> простору.</p>
 </section>
 

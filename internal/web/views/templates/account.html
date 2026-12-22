@@ -102,8 +102,8 @@
   <label>Назва <input name="name" required pattern="[a-z0-9][a-z0-9._-]{0,63}" placeholder="pc_read"></label>
   <label>Значення <input type="password" name="value" required autocomplete="off"></label>
   <label>Для чого <select name="use">
-    {{with $p.WS}}{{range .Cfg.Targets}}{{if or (eq .Kind "folder") (eq .Kind "editions-folder") (eq .Kind "lists-folder")}}<option value="read:{{.ID}}">токен читання дзеркала {{.ID}} (ПК: /mirror/{{.ID}}/…)</option>{{end}}{{end}}{{end}}
-    {{with $p.WS}}{{range .Cfg.Targets}}<option value="target:{{.ID}}">запис у ціль {{.ID}} ({{.Kind}}{{if .Repo}}: {{.Repo}}{{end}})</option>{{end}}{{end}}
+    {{with $p.WS}}{{range .Targets}}{{if or (eq .Kind "folder") (eq .Kind "editions-folder") (eq .Kind "lists-folder")}}<option value="read:{{.ID}}">токен читання дзеркала {{.ID}} (ПК: /mirror/{{.ID}}/…)</option>{{end}}{{end}}{{end}}
+    {{with $p.WS}}{{range .Targets}}<option value="target:{{.ID}}">запис у ціль {{.ID}} ({{.Kind}}{{if .Repo}}: {{.Repo}}{{end}})</option>{{end}}{{end}}
     <option value="">інше (без прив'язки)</option></select></label>
   <label>Примітка <input name="note" placeholder="необов'язково: хто видав, до коли дійсний"></label>
   <label><input type="checkbox" name="auto" checked> дозволити щоденним задачам (без пароля, і після перезапуску Hive)</label>

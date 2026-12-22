@@ -7,7 +7,7 @@
   <div class="ver">v{{.Version}} · rules factory</div>
   <form class="ws" method="get" action="/">
     <label class="lbl">workspace</label>
-    <div class="row"><select name="ws" aria-label="Робочий простір">{{range .All}}<option {{if and $.WS (eq . $.WS.Cfg.Name)}}selected{{end}}>{{.}}</option>{{end}}</select><button class="small">›</button></div>
+    <div class="row"><select name="ws" aria-label="Робочий простір">{{range .All}}<option {{if and $.WS (eq . $.WS.Name)}}selected{{end}}>{{.}}</option>{{end}}</select><button class="small">›</button></div>
     {{if .Can.admin}}<a class="new" href="/ws/create">+ новий простір</a>{{end}}
   </form>
   {{if .WS}}
@@ -31,10 +31,10 @@
 </aside>
 <div class="shell">
 <header class="top">
-  <div class="crumb">HIVE{{if .WS}} / <span class="ws">{{.WS.Cfg.Name}}</span>{{end}} / <b>{{.Title}}</b></div>
+  <div class="crumb">HIVE{{if .WS}} / <span class="ws">{{.WS.Name}}</span>{{end}} / <b>{{.Title}}</b></div>
   <div class="pills">
-    {{if .WS}}<span class="pill {{if eq .WS.Cfg.Visibility "public"}}cyan{{else}}amber{{end}}">{{.WS.Cfg.Visibility}}</span>
-    {{if .WS.Cfg.FourEyes}}<span class="pill ok">four-eyes</span>{{end}}{{end}}
+    {{if .WS}}<span class="pill {{if eq .WS.Visibility "public"}}cyan{{else}}amber{{end}}">{{.WS.Visibility}}</span>
+    {{if .WS.FourEyes}}<span class="pill ok">four-eyes</span>{{end}}{{end}}
     <a class="pill help" href="/docs{{template "wsq" .}}{{if ne .Path "/docs"}}#{{docAnchor .Path}}{{end}}">? документація</a>
     <span class="clock">{{utc .Now}}</span>
   </div>
@@ -50,9 +50,9 @@
 </div>
 </body></html>{{end}}
 
-{{define "wsq"}}{{if .WS}}?ws={{.WS.Cfg.Name}}{{end}}{{end}}
+{{define "wsq"}}{{if .WS}}?ws={{.WS.Name}}{{end}}{{end}}
 
-{{define "hidden"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{if .WS}}<input type="hidden" name="ws" value="{{.WS.Cfg.Name}}">{{end}}{{end}}
+{{define "hidden"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{if .WS}}<input type="hidden" name="ws" value="{{.WS.Name}}">{{end}}{{end}}
 
 {{define "kdbx"}}{{if .Keystore}}<label>Пароль сховища ключів (лише на цю дію) <input type="password" name="keystore_password" autocomplete="off"></label>{{end}}{{if .KeePass}}<label>Пароль бази KeePassXC (лише на цю дію) <input type="password" name="kdbx_password" autocomplete="off"></label>{{end}}{{end}}
 

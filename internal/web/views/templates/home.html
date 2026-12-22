@@ -1,5 +1,5 @@
 {{define "home"}}{{template "head" .}}
-{{$p := .}}{{$c := .WS.Cfg}}{{with .WS.Warnings}}<div class="warn">{{range .}}⚠ {{.}}<br>{{end}}</div>{{end}}{{with .Data}}
+{{$p := .}}{{$c := .WS}}{{with .WS.Warnings}}<div class="warn">{{range .}}⚠ {{.}}<br>{{end}}</div>{{end}}{{with .Data}}
 {{range .Warn}}<p class="warn">⚠ {{.}}</p>{{end}}
 <div class="hero">
   <div>

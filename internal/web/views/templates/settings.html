@@ -1,5 +1,5 @@
 {{define "settings"}}{{template "head" .}}
-{{$p := .}}{{$c := .WS.Cfg}}{{with .Data}}
+{{$p := .}}{{$c := .WS}}{{with .Data}}
 <h1>Налаштування {{$c.Name}}</h1>
 <p class="row"><a class="button" href="/keys{{template "wsq" $p}}">⚿ Ключі й токени</a>{{if $p.Can.admin}} <a class="button" href="/users">☷ Користувачі</a>{{end}} <a class="button" href="/profile">Мій профіль</a></p>
 

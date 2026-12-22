@@ -4,16 +4,16 @@
 {{end}}
 
 {{define "release"}}{{template "head" .}}
-{{$p := .}}{{$ws := .WS.Cfg.Name}}{{with .Data}}
+{{$p := .}}{{$ws := .WS.Name}}{{with .Data}}
 <h1>{{.Rel.Version}} <small class="tag">{{.Rel.Status}}</small> <small class="r-{{lower .Rel.Result}}">{{.Rel.Result}}</small></h1>
 {{if .Err}}<p class="error">{{.Err}}</p>{{end}}
 <p>Зібрано {{ts .Rel.Created}}{{if .Rel.BuiltBy}} — <b>{{.Rel.BuiltBy}}</b>{{end}} з коміту простору <code>{{short .Rel.WSCommit}}</code>, джерело {{.Source}}; {{.Rel.Files}} файлів; ключ {{.Rel.KeyID}}; пакет sha256 <code>{{.Rel.PkgSHA}}</code></p>
 <section class="card"><h2>Схвалення</h2>
-{{range .Approvals}}<p class="flash">схвалив <b>{{.By}}</b> {{ts .At}}{{if .Note}}: {{.Note}}{{end}}</p>{{else}}<p class="hint">ще ніхто не схвалив{{if $p.WS.Cfg.FourEyes}}; публічні цілі вимагають схвалення рецензентом, який не збирав реліз{{end}}</p>{{end}}
+{{range .Approvals}}<p class="flash">схвалив <b>{{.By}}</b> {{ts .At}}{{if .Note}}: {{.Note}}{{end}}</p>{{else}}<p class="hint">ще ніхто не схвалив{{if $p.WS.FourEyes}}; публічні цілі вимагають схвалення рецензентом, який не збирав реліз{{end}}</p>{{end}}
 {{if and $p.Can.reviewer (eq .Rel.Result "PASS") (ne $p.User.Name .Rel.BuiltBy)}}
 <form method="post" action="/approve" class="row">{{template "hidden" $p}}<input type="hidden" name="v" value="{{.Rel.Version}}">
 <input name="note" size="40" placeholder="що перевірено (звіт збирання, перевірка на ПК, різниця з попереднім)"><button>Схвалити</button></form>{{end}}
-{{if $p.WS.Cfg.FourEyes}}<p class="hint">«Чотири ока»: публікує не той, хто зібрав.</p>{{end}}
+{{if $p.WS.FourEyes}}<p class="hint">«Чотири ока»: публікує не той, хто зібрав.</p>{{end}}
 </section>
 <p><small>{{.Rel.Dir}}</small></p>
 {{range .Notes}}<p class="hint">{{.}}</p>{{end}}
