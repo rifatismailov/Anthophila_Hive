@@ -440,6 +440,44 @@ func (w *WS) Vendor() (*vendor.Config, []vendor.Selection, error) {
 	return &c, sel, err
 }
 
+// AddSelection — дописати рядки «тека  джерело  шлях» у vendor/selection.txt (коментарі кураторства лишаються).
+func (w *WS) AddSelection(sel []vendor.Selection) error {
+	p := filepath.Join(w.Dir, "vendor", "selection.txt")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	var out strings.Builder
+	out.Write(b)
+	if len(b) > 0 && !bytes.HasSuffix(b, []byte("\n")) {
+		out.WriteByte('\n')
+	}
+	for _, x := range sel {
+		fmt.Fprintf(&out, "%s  %s  %s\n", x.OutDir, x.Source, x.Path)
+	}
+	return os.WriteFile(p, []byte(out.String()), 0o644)
+}
+
+// RemoveSelectionSource — прибрати з vendor/selection.txt рядки джерела (коментарі лишаються).
+func (w *WS) RemoveSelectionSource(source string) (int, error) {
+	p := filepath.Join(w.Dir, "vendor", "selection.txt")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return 0, err
+	}
+	var out []string
+	n := 0
+	for _, l := range strings.SplitAfter(string(b), "\n") {
+		f := strings.Fields(strings.SplitN(l, "#", 2)[0])
+		if len(f) >= 3 && f[1] == source {
+			n++
+			continue
+		}
+		out = append(out, l)
+	}
+	return n, os.WriteFile(p, []byte(strings.Join(out, "")), 0o644)
+}
+
 // SaveVendorConfig — vendor/config.yaml.
 func (w *WS) SaveVendorConfig(c *vendor.Config) error {
 	return writeYAML(filepath.Join(w.Dir, "vendor", "config.yaml"), c)

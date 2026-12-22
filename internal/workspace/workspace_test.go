@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rifatismailov/Anthophila_Hive/internal/vendor"
 )
 
 func TestCreateOpenDecisions(t *testing.T) {
@@ -148,5 +150,28 @@ editions:
 	}
 	if _, err := Open(d); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSelectionEditsKeepComments(t *testing.T) {
+	d := filepath.Join(t.TempDir(), "org-example")
+	w, err := Create(d, Config{Name: "org-example", Visibility: "private"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(d, "vendor"), 0o755)
+	p := filepath.Join(d, "vendor", "selection.txt")
+	os.WriteFile(p, []byte("# curated: office macros only\ngeneral  a  x/one.yar\n# b is noisy\nmaldoc  b  y/two.yar  # keep\n"), 0o644)
+	if err := w.AddSelection([]vendor.Selection{{OutDir: "general", Source: "c", Path: "z/three.yar"}}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := w.RemoveSelectionSource("b")
+	if err != nil || n != 1 {
+		t.Fatalf("removed %d, %v", n, err)
+	}
+	b, _ := os.ReadFile(p)
+	want := "# curated: office macros only\ngeneral  a  x/one.yar\n# b is noisy\ngeneral  c  z/three.yar\n"
+	if string(b) != want {
+		t.Fatalf("selection.txt:\n%s", b)
 	}
 }

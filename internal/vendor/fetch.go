@@ -102,6 +102,22 @@ var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 var pinRe = regexp.MustCompile(`^([0-9a-f]{40}|release:[A-Za-z0-9._-]{1,64})$`)
 
+// Head — останній коміт гілки за замовчуванням git-джерела (клон / оновлення кешу).
+func (c Cache) Head(s Source) (string, error) {
+	if !nameRe.MatchString(s.Name) {
+		return "", fmt.Errorf("vendor source name %q: a-z 0-9 . _ -", s.Name)
+	}
+	r, err := gitx.Mirror(s.URL, c.gitDir(s), nil)
+	if err != nil {
+		return "", err
+	}
+	h, err := r.Resolve("HEAD")
+	if err != nil || h == "" {
+		return "", fmt.Errorf("%s: no default branch", s.Name)
+	}
+	return h, nil
+}
+
 // Repo — bare-клон git-джерела.
 func (c Cache) Repo(s Source) (*gitx.Repo, error) {
 	d := c.gitDir(s)

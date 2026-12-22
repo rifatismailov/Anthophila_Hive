@@ -360,8 +360,35 @@ func (a *App) updateSources(w *workspace.WS, who string) ([]string, error) {
 	}
 	var out []string
 	vc := a.vendorCache()
-	for _, s := range cfg.Sources {
+	changed := false
+	for i, s := range cfg.Sources {
 		if s.IsRelease() {
+			// YARA-Forge: дзеркало Hive щодня забирає новий реліз з sha256 — закріпити найновіший
+			if s.Name != "yara-forge" {
+				continue
+			}
+			if _, _, err := a.ForgeCheck(who); err != nil {
+				return out, fmt.Errorf("yara-forge: %w", err)
+			}
+			rels, _ := a.ForgeMirror().Releases()
+			old := strings.TrimPrefix(s.Pin, "release:")
+			if len(rels) == 0 || rels[0].Tag <= old || !strings.Contains(s.URL, "/"+old+"/") {
+				continue
+			}
+			nu := strings.Replace(s.URL, "/"+old+"/", "/"+rels[0].Tag+"/", 1)
+			sum := ""
+			for _, as := range rels[0].Assets {
+				if strings.HasSuffix(nu, "/"+as.Name) {
+					sum = as.SHA256
+				}
+			}
+			if sum == "" {
+				continue // у дзеркалі немає саме цього файлу
+			}
+			cfg.Sources[i].URL, cfg.Sources[i].Pin, cfg.Sources[i].SHA256 = nu, "release:"+rels[0].Tag, sum
+			changed = true
+			out = append(out, fmt.Sprintf("%s %s -> %s", s.Name, old, rels[0].Tag))
+			a.DB.Audit(w.Cfg.Name, who, "vendor-pin", fmt.Sprintf("%s release %s -> %s (sha256 %s)", s.Name, old, rels[0].Tag, first(sum, 12)))
 			continue
 		}
 		if _, err := vc.Fetch(s, ""); err != nil {
@@ -385,6 +412,21 @@ func (a *App) updateSources(w *workspace.WS, who string) ([]string, error) {
 			return out, fmt.Errorf("%s: %w", s.Name, err)
 		}
 		out = append(out, fmt.Sprintf("%s %s -> %s", s.Name, first(s.Pin, 8), first(head, 8)))
+		if c2, _, err := w.Vendor(); err == nil && c2 != nil { // VendorPin зберіг конфігурацію — далі з неї
+			for j := range c2.Sources {
+				if c2.Sources[j].Name == s.Name {
+					cfg.Sources[i] = c2.Sources[j]
+				}
+			}
+		}
+	}
+	if changed {
+		if err := w.SaveVendorConfig(cfg); err != nil {
+			return out, err
+		}
+		if err := a.commit(w, "vendor: yara-forge release pinned by the cycle", who); err != nil {
+			return out, err
+		}
 	}
 	return out, nil
 }
