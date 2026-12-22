@@ -433,3 +433,9 @@ func copyFile(src, dst string) error {
 	}
 	return err
 }
+
+// PlatformReason — чому правило не спрацює на Windows-станції ("" — гаразд): той самий фільтр, що для вендорних
+// правил. file — ім'я файлу, cond — умова (з маскою коментарів і рядків), strs — розділ strings.
+func PlatformReason(file, name, strs, cond string) string {
+	return platformReason(file, &rule{name: name, strs: strs, cond: cond})
+}

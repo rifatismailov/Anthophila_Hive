@@ -187,10 +187,10 @@ rule ORG_CRED_PASSWORD
         description = "Пароль, записаний явно (пароль: … / password=…)"
         category = "credentials"
     strings:
-        $eq = /(пароль|password|passwd|pwd)=[^ <\[;_*][^ <\[;]{5,}/
-        $co = /(пароль|password|passwd|pwd)( від wi-fi| до ключа)? ?(:|—| - ) ?[^ <\[;_*][^ <\[;]{5,}/
-        $sp = /(^| )(пароль|password) [a-z0-9!#$%&@._-]{2,}[0-9][a-z0-9!#$%&*@._-]{1,}( |$|[.,;])/
-        $mid = /(пароль|password)[^:=.]{1,60}(:|—) ?[a-z0-9!#$%&@._+-]{6,}/
+        $eq = /(пароль|password|passwd|pwd)=[^ <\[;_*][^ <\[;]{5,64}/
+        $co = /(пароль|password|passwd|pwd)( від wi-fi| до ключа)? ?(:|—| - ) ?[^ <\[;_*][^ <\[;]{5,64}/
+        $sp = /(^| )(пароль|password) [a-z0-9!#$%&@._-]{2,64}[0-9][a-z0-9!#$%&*@._-]{1,64}( |$|[.,;])/
+        $mid = /(пароль|password)[^:=.]{1,60}(:|—) ?[a-z0-9!#$%&@._+-]{6,64}/
         $rdp = "password 51:b:"
     condition:
         any of them
@@ -202,7 +202,7 @@ rule ORG_CRED_URL
         description = "Адреса з логіном і паролем (схема://користувач:пароль@хост)"
         category = "credentials"
     strings:
-        $u = /[a-z]{2,10}:\/\/[^\/ :@]{1,40}:[^@ \/]{4,60}@[a-z0-9.-]{3,}/
+        $u = /[a-z]{2,10}:\/\/[^\/ :@]{1,40}:[^@ \/]{4,60}@[a-z0-9.-]{3,64}/
     condition:
         $u
 }
@@ -214,7 +214,7 @@ rule ORG_CRED_TABLE
         category = "credentials"
     strings:
         $h = /(логін|login|username|user)[ ,;|](пароль|password)/
-        $pw = /(^|[ ,;|])[a-z0-9]{3,}[!#$%&*@][a-z0-9]{3,}([ ,;|]|$)/
+        $pw = /(^|[ ,;|])[a-z0-9]{3,64}[!#$%&*@][a-z0-9]{3,64}([ ,;|]|$)/
     condition:
         $h and #pw >= 2
 }
@@ -263,7 +263,7 @@ rule ORG_KEYS_KEP
         description = "Ключ КЕП / ЕЦП разом з паролем до нього"
         category = "keys"
     strings:
-        $kp = /(key-[a-z0-9]{1,10}\.dat|(^| )кеп( |$|[.,;:)])|(^| )ецп( |$|[.,;:)])).{0,200}пароль[^.:]{0,80}(:|—) ?[^ <\[;_*.][^ <\[;]{3,}/
+        $kp = /(key-[a-z0-9]{1,10}\.dat|(^| )кеп( |$|[.,;:)])|(^| )ецп( |$|[.,;:)])).{0,200}пароль[^.:]{0,80}(:|—) ?[^ <\[;_*.][^ <\[;]{3,64}/
     condition:
         $kp
 }
@@ -292,14 +292,14 @@ rule ORG_TOK_API
         $gh = /(^|[^a-z0-9])ghp_[0-9a-z]{36}/
         $ghpat = /github_pat_[0-9a-z_]{82}/
         $gl = /glpat-[0-9a-z_\-]{20}/
-        $slack = /xox[baprs]-[0-9]{6,}-[0-9a-z-]{10,}/
+        $slack = /xox[baprs]-[0-9]{6,64}-[0-9a-z-]{10,64}/
         $hook = "hooks.slack.com/services/t"
         $tg = /(^|[^0-9])[0-9]{8,10}:aa[0-9a-z_\-]{33}/
-        $azure = /accountkey=[a-z0-9\/+]{40,}/
-        $stripe = /sk_live_[0-9a-z]{20,}/
-        $openai = /sk-(proj-|ant-)?[0-9a-z_\-]{40,}/
-        $jwt = /eyj[0-9a-z_\-]{10,}\.eyj[0-9a-z_\-]{10,}\.[0-9a-z_\-]{20,}/
-        $bearer = /bearer [0-9a-z_\-.]{30,}/
+        $azure = /accountkey=[a-z0-9\/+]{40,120}/
+        $stripe = /sk_live_[0-9a-z]{20,64}/
+        $openai = /sk-(proj-|ant-)?[0-9a-z_\-]{40,120}/
+        $jwt = /eyj[0-9a-z_\-]{10,64}\.eyj[0-9a-z_\-]{10,64}\.[0-9a-z_\-]{20,64}/
+        $bearer = /bearer [0-9a-z_\-.]{30,90}/
         // documentation placeholders
         $ex1 = "example"
         $ex2 = "your_api_key"
@@ -318,7 +318,7 @@ rule ORG_INFRA_CONFIG
         $ovpn = /<key> ?-----begin/
         $wg = /privatekey ?= ?[a-z0-9+\/]{40}/
         $kube = /client-key-data: ?[a-z0-9+\/]{40}/
-        $env = /(db_password|secret_key|api_token)=[^ ]{4,}/
+        $env = /(db_password|secret_key|api_token)=[^ ]{4,64}/
         $sql = /insert into [a-z_]{0,20}users? ?\(/
         $sqlpw = /password/
     condition:
