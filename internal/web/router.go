@@ -78,7 +78,8 @@ func policy(r *http.Request) middleware.Policy {
 
 // handler — повний ланцюг: журнал відмов → межі запиту → заголовки, вхід, ролі, CSRF, маршрути.
 func (s *Server) handler() http.Handler {
-	audit := middleware.Audit{Log: s.svc.Security, ClientIP: s.ctrl.ClientIP, Repeats: &middleware.RateLimiter{Max: 10, Window: time.Minute}}
+	audit := middleware.Audit{Log: s.svc.Security, ClientIP: s.ctrl.ClientIP, Repeats: &middleware.RateLimiter{Max: 10, Window: time.Minute},
+		Quiet: func(r *http.Request) bool { return r.URL.Path == "/healthz" }}
 	return audit.Wrap(middleware.Limits(http.HandlerFunc(s.route), policy))
 }
 

@@ -200,8 +200,12 @@ Hive пише **журнал безпеки** у форматі NDJSON: одна
 
 1. **Менеджер Wazuh.**
    - Скопіювати `anthophila-hive_rules.xml` у `/var/ossec/etc/rules/`.
-   - Для потоку syslog також `anthophila-hive_decoders.xml` у `/var/ossec/etc/decoders/`. Файл JSON декодера не
-     потребує, бо його розбирає вбудований декодер `json`.
+   - Скопіювати також `anthophila-hive_decoders.xml` у `/var/ossec/etc/decoders/`. Він потрібен завжди: на нього
+     посилається правило 100501 (потік syslog), і без нього `wazuh-analysisd -t` не проходить. Сам файл JSON
+     розбирає вбудований декодер `json`.
+   - Події з файлу першим бере стандартне правило Suricata 86600: воно спрацьовує на будь-який JSON з полями
+     `timestamp` і `event_type`. Тому правила Hive чіпляються і до нього, через правило 100502 з
+     `app_name: anthophila-hive`. Справжніх подій Suricata це не зачіпає.
    - Виконати `systemctl restart wazuh-manager`.
    - Перевірити: `/var/ossec/bin/wazuh-logtest`, вставити рядок із `security.json` (приклади є в кінці файлу
      правил). Має спрацювати правило 1005xx.

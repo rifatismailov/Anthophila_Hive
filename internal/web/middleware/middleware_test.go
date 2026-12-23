@@ -55,6 +55,9 @@ func TestAuditStatuses(t *testing.T) {
 			t.Fatalf("panic answered %d", rec.Code)
 		}
 	}
+	q := Audit{Log: l, Quiet: func(r *http.Request) bool { return r.URL.Path == "/healthz" }}
+	q.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) })).
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/healthz", nil))
 	want := []string{"http.unauthorized", "http.forbidden", "http.rate_limited", "http.rate_limited", "http.server_error", "http.panic"}
 	if got := strings.Join(l.types(), ","); got != strings.Join(want, ",") {
 		t.Fatalf("events: %s", got)

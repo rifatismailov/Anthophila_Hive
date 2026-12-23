@@ -78,6 +78,9 @@ type Audit struct {
 	// Repeats — скільки однакових відмов 429 з адреси писати (решта — тиша): заблокований клієнт, що стукає
 	// далі, не заповнює журнал. nil — писати всі.
 	Repeats *RateLimiter
+	// Quiet — запити, чиї коди відповіді не пишуться (паніка пишеться завжди): /healthz відповідає 503, коли
+	// дзеркало несправне, — це стан, про нього вже є mirror.unhealthy і перевірка агента, а не збій сервера.
+	Quiet func(*http.Request) bool
 }
 
 // Wrap — обгорнути обробник.
@@ -105,6 +108,9 @@ func (a Audit) Wrap(next http.Handler) http.Handler {
 }
 
 func (a Audit) after(r *http.Request, status int) {
+	if a.Quiet != nil && a.Quiet(r) {
+		return
+	}
 	switch {
 	case status == http.StatusUnauthorized:
 		a.record(r, status, "http.unauthorized", seclog.Medium, "")

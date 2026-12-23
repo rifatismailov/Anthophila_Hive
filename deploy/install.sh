@@ -110,6 +110,8 @@ say "1/9 Теки і адреса"
 if [ -z "$LOCAL" ]; then
   mkdir -p /srv/hive/logs "$ROOT/deploy/tls" "$ROOT/deploy/secrets"
   chown 10001:10001 /srv/hive/logs && chmod 0750 /srv/hive/logs
+  # сертифікат читає Hive (uid 10001): umask 077 зробив би теку 0700 root — контейнер падав би по колу
+  chown root:10001 "$ROOT/deploy/tls" && chmod 0750 "$ROOT/deploy/tls"
   printf 'HIVE_BIND=%s\nHIVE_PORT=%s\n' "${BIND:-$IP}" "$PORT" > "$ROOT/deploy/.env"
   chmod 0644 "$ROOT/deploy/.env"
   ok "Hive слухатиме ${BIND:-$IP}:$PORT, адреса для ПК і адмінів — https://$IP:$PORT (deploy/.env)"
@@ -255,21 +257,23 @@ if [ -z "$LOCAL" ]; then
 fi
 OSSEC=/var/ossec/etc/ossec.conf
 if [ -z "$LOCAL" ] && [ -f "$OSSEC" ]; then
-  if ! grep -q anthophila-hive "$OSSEC"; then
+  # шукаємо сам шлях журналу: назва «anthophila-hive» може бути іменем агента (WAZUH_AGENT_NAME) — тоді блок
+  # не додавався б ніколи
+  if grep -q '/srv/hive/logs/security.log' "$OSSEC"; then
+    # оновлення з попередньої версії: журнал тепер NDJSON (security.json, log_format json)
+    cp -p "$OSSEC" "$OSSEC.bak-hive-$(date +%Y%m%d%H%M%S)"
+    perl -0pi -e 's#<log_format>syslog</log_format>(\s*)<location>/srv/hive/logs/security\.log</location>#<log_format>json</log_format>$1<location>/srv/hive/logs/security.json</location>#' "$OSSEC"
+    systemctl restart wazuh-agent 2>/dev/null && ok "агент Wazuh переведено на /srv/hive/logs/security.json (json)" ||
+      warn "оновлено $OSSEC, але wazuh-agent не перезапустився — перевірте"
+  elif grep -q '/srv/hive/logs/security.json' "$OSSEC"; then
+    ok "агент Wazuh уже налаштований"
+  else
     cp -p "$OSSEC" "$OSSEC.bak-hive-$(date +%Y%m%d%H%M%S)"
     block="$(sed -n '/<localfile>/,/<\/localfile>/p' "$ROOT/deploy/wazuh/ossec-agent.conf.xml")"
     awk -v b="<ossec_config>\n$block\n</ossec_config>" '{print} END{print b}' "$OSSEC" > "$OSSEC.new" && mv "$OSSEC.new" "$OSSEC"
     chown root:wazuh "$OSSEC" 2>/dev/null || true
     systemctl restart wazuh-agent 2>/dev/null && ok "агент Wazuh читає /srv/hive/logs/security.json і перевіряє Hive щохвилини" ||
       warn "додано в $OSSEC, але wazuh-agent не перезапустився — перевірте"
-  elif grep -q '/srv/hive/logs/security.log' "$OSSEC"; then
-    # оновлення з попередньої версії: журнал тепер NDJSON (security.json, log_format json)
-    cp -p "$OSSEC" "$OSSEC.bak-hive-$(date +%Y%m%d%H%M%S)"
-    perl -0pi -e 's#<log_format>syslog</log_format>(\s*)<location>/srv/hive/logs/security\.log</location>#<log_format>json</log_format>$1<location>/srv/hive/logs/security.json</location>#' "$OSSEC"
-    systemctl restart wazuh-agent 2>/dev/null && ok "агент Wazuh переведено на /srv/hive/logs/security.json (json)" ||
-      warn "оновлено $OSSEC, але wazuh-agent не перезапустився — перевірте"
-  else
-    ok "агент Wazuh уже налаштований"
   fi
   warn "на МЕНЕДЖЕРІ Wazuh: deploy/wazuh/anthophila-hive_decoders.xml -> /var/ossec/etc/decoders/, anthophila-hive_rules.xml -> /var/ossec/etc/rules/, перезапуск wazuh-manager"
 else
@@ -316,5 +320,6 @@ chmod 0600 "$CRED"
 "$ROOT/deploy/pc/make-pc-setup.sh" --url "$URL" --token "$MIRROR_TOKEN" --rules-key "$RULES_PUB" --lists-key "$LISTS_PUB" \
   --ca "$CA_DIR/hive-ca.crt" --out "$OUT/$COMPANY-pc-setup.ps1" >/dev/null || warn "скрипт для ПК не створено (deploy/pc/make-pc-setup.sh)"
 say "Готово"
-cat "$CRED"
-printf '\n\033[1mУсе вище збережено в %s (лише root).\033[0m\n' "$CRED"
+# паролі й токени — лише у файлі (термінал потрапляє в історію, журнали сесій і записи екрана)
+grep -v -E 'пароль|токен|token|:[^ ]*@' "$CRED"
+printf '\n\033[1mПаролі, токени і все вище — у %s (лише root): sudo cat %s\033[0m\n' "$CRED" "$CRED"

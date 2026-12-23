@@ -6,7 +6,8 @@
   Подія — один рядок JSON (NDJSON, файл security.json; агент: <log_format>json</log_format>):
     timestamp, app_name, level (INFO|WARN|CRITICAL), event_type, user_id, client_ip, method, endpoint, status_code,
     message, metadata.{severity, outcome, workspace, target, host, …}
-  Той самий JSON приходить і через syslog (декодер anthophila-hive, anthophila-hive_decoders.xml).
+  Той самий JSON приходить і через syslog (декодер anthophila-hive). Файл anthophila-hive_decoders.xml
+  потрібен на менеджері ЗАВЖДИ (правило 100501 посилається на декодер — без нього wazuh-analysisd -t не проходить).
   Перевірка: /var/ossec/bin/wazuh-logtest і вставити рядок із security.json (приклади — у кінці файлу).
 -->
 <group name="anthophila_hive,hive,">
@@ -14,6 +15,14 @@
   <!-- база: усі події Hive — з файлу (json) і з syslog (anthophila-hive) -->
   <rule id="100500" level="0">
     <decoded_as>json</decoded_as>
+    <field name="app_name">^anthophila-hive$</field>
+    <description>Anthophila Hive: $(event_type)</description>
+  </rule>
+
+  <!-- стандартне правило Suricata 86600 бере будь-який JSON з timestamp і event_type — подія Hive доходить сюди
+       через нього, а не через 100500 -->
+  <rule id="100502" level="0">
+    <if_sid>86600</if_sid>
     <field name="app_name">^anthophila-hive$</field>
     <description>Anthophila Hive: $(event_type)</description>
   </rule>
@@ -26,14 +35,14 @@
 
   <!-- ========== вхід ========== -->
   <rule id="100510" level="3">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^auth.login$</field>
     <description>Hive: $(user_id) увійшов з $(client_ip)</description>
     <group>authentication_success,pci_dss_10.2.5,gdpr_IV_32.2,</group>
   </rule>
 
   <rule id="100511" level="5">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^auth.login_failed$</field>
     <description>Hive: невдалий вхід «$(user_id)» з $(client_ip)</description>
     <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,gdpr_IV_32.2,</group>
@@ -48,7 +57,7 @@
   </rule>
 
   <rule id="100513" level="10">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^auth.locked$|^auth.ip_blocked$</field>
     <description>Hive: блокування входу ($(event_type)) — $(user_id) $(client_ip)</description>
     <mitre><id>T1110</id></mitre>
@@ -56,14 +65,14 @@
   </rule>
 
   <rule id="100514" level="8">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^auth.csrf_failed$</field>
     <description>Hive: дія з чужим токеном форми (CSRF?) — $(user_id) $(client_ip) $(endpoint)</description>
     <group>web,attack,</group>
   </rule>
 
   <rule id="100515" level="6">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^auth.forbidden$</field>
     <description>Hive: дія без прав — $(user_id) $(endpoint) ($(message))</description>
     <group>access_denied,</group>
@@ -79,7 +88,7 @@
 
   <!-- ========== користувачі ========== -->
   <rule id="100520" level="8">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^user.created$</field>
     <description>Hive: створено користувача — $(message) (зробив $(user_id))</description>
     <mitre><id>T1136</id></mitre>
@@ -87,7 +96,7 @@
   </rule>
 
   <rule id="100521" level="10">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^user.role_changed$</field>
     <field name="message">admin|publisher</field>
     <description>Hive: надано високу роль — $(message) (зробив $(user_id))</description>
@@ -96,7 +105,7 @@
   </rule>
 
   <rule id="100522" level="8">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^user.role_changed$|^user.disabled$|^user.enabled$|^user.password_reset$</field>
     <description>Hive: обліковий запис — $(event_type) $(message) (зробив $(user_id))</description>
     <mitre><id>T1098</id></mitre>
@@ -104,35 +113,35 @@
   </rule>
 
   <rule id="100523" level="10">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^user.totp_disabled$</field>
     <description>Hive: вимкнено другий фактор (TOTP) — $(user_id)</description>
     <group>account_changed,</group>
   </rule>
 
   <rule id="100524" level="3">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^user.password_changed$|^user.totp_enabled$|^auth.logout$</field>
     <description>Hive: $(user_id) — $(event_type)</description>
   </rule>
 
   <!-- ========== ключі й секрети ========== -->
   <rule id="100530" level="10">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^keystore.changed$|^key.created$</field>
     <description>Hive: сховище ключів / ключ підпису — $(message) (зробив $(user_id))</description>
     <group>config_changed,pci_dss_10.2.5,</group>
   </rule>
 
   <rule id="100531" level="8">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^secret.changed$</field>
     <description>Hive: секрет — $(message) (зробив $(user_id))</description>
     <group>config_changed,</group>
   </rule>
 
   <rule id="100532" level="8">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^keystore.unlock_failed$</field>
     <description>Hive: неправильний пароль сховища ключів — $(user_id) $(client_ip)</description>
     <group>authentication_failed,</group>
@@ -148,7 +157,7 @@
 
   <!-- ========== дзеркало для ПК ========== -->
   <rule id="100540" level="5">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^mirror.denied$</field>
     <description>Hive: дзеркало — доступ без правильного токена з $(client_ip) ($(message))</description>
     <group>access_denied,web,</group>
@@ -163,7 +172,7 @@
   </rule>
 
   <rule id="100542" level="12">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^mirror.blocked$</field>
     <description>Hive: дзеркало заблокувало $(client_ip) — 20 неправильних токенів за 10 хв</description>
     <mitre><id>T1110</id></mitre>
@@ -171,7 +180,7 @@
   </rule>
 
   <rule id="100543" level="3">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^mirror.not_found$</field>
     <description>Hive: дзеркало — невідома ціль $(metadata.target) з $(client_ip)</description>
   </rule>
@@ -185,14 +194,14 @@
   </rule>
 
   <rule id="100545" level="12">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^mirror.unhealthy$</field>
     <description>Hive: дзеркало $(metadata.target) НЕ ПРАЦЮЄ — $(message). ПК не отримають оновлень</description>
     <group>service_availability,</group>
   </rule>
 
   <rule id="100546" level="3">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^mirror.recovered$</field>
     <description>Hive: дзеркало $(metadata.target) знову працює</description>
     <group>service_availability,</group>
@@ -200,21 +209,21 @@
 
   <!-- ========== сервіс ========== -->
   <rule id="100550" level="5">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^service.start$</field>
     <description>Hive: сервіс запущено на $(metadata.host)</description>
     <group>service_availability,</group>
   </rule>
 
   <rule id="100551" level="7">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^service.stop$</field>
     <description>Hive: сервіс зупинено на $(metadata.host) ($(message))</description>
     <group>service_availability,</group>
   </rule>
 
   <rule id="100552" level="12">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^service.failed$</field>
     <description>Hive: сервіс упав на $(metadata.host) — $(message)</description>
     <group>service_availability,</group>
@@ -222,14 +231,14 @@
 
   <!-- ========== конфігурація й публікації ========== -->
   <rule id="100560" level="8">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^target.changed$|^workspace.created$|^publish.public_allowed$</field>
     <description>Hive: $(event_type) — $(message) (зробив $(user_id), простір $(metadata.workspace))</description>
     <group>config_changed,</group>
   </rule>
 
   <rule id="100561" level="8">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^publish$</field>
     <field name="metadata.outcome">^failure$</field>
     <description>Hive: не опубліковано ($(event_type)) — $(message)</description>
@@ -237,14 +246,14 @@
   </rule>
 
   <rule id="100563" level="3">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="metadata.severity">^medium$|^high$|^critical$</field>
     <description>Hive: $(event_type) — $(message)</description>
   </rule>
 
   <!-- ========== відмови HTTP (middleware: кожна відповідь 401 / 403 / 413 / 429 / 5xx) ========== -->
   <rule id="100570" level="3">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^http.unauthorized$|^http.forbidden$|^http.too_large$</field>
     <description>Hive: $(event_type) $(status_code) $(method) $(endpoint) — $(user_id) $(client_ip)</description>
     <group>web,access_denied,</group>
@@ -259,21 +268,21 @@
   </rule>
 
   <rule id="100572" level="7">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^http.rate_limited$|^auth.rate_limited$</field>
     <description>Hive: перевищено частоту запитів — $(user_id) $(client_ip) $(endpoint)</description>
     <group>web,attack,</group>
   </rule>
 
   <rule id="100573" level="10">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^http.server_error$</field>
     <description>Hive: помилка сервера $(status_code) — $(method) $(endpoint)</description>
     <group>web,service_availability,</group>
   </rule>
 
   <rule id="100574" level="12">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="event_type">^http.panic$</field>
     <description>Hive: збій обробника (panic) — $(method) $(endpoint): $(message)</description>
     <group>web,service_availability,</group>
@@ -281,7 +290,7 @@
 
   <!-- рівень CRITICAL без власного правила — однаково алерт -->
   <rule id="100575" level="10">
-    <if_sid>100500, 100501</if_sid>
+    <if_sid>100500, 100501, 100502</if_sid>
     <field name="level">^CRITICAL$</field>
     <description>Hive: CRITICAL $(event_type) — $(message)</description>
   </rule>
