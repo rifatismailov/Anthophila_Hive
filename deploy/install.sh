@@ -10,7 +10,7 @@
 set -euo pipefail
 
 IMPORT_KEY="${HIVE_IMPORT_KEY:-}"
-COMPANY="" IP="" PORT=443 DNS="" FLOOR="v1.0.9" IMPORT="" RESET=0 BUILD=1 FOUR_EYES=0
+COMPANY="" IP="" BIND="" PORT=443 DNS="" FLOOR="v1.0.9" IMPORT="" RESET=0 BUILD=1 FOUR_EYES=0
 usage() {
   sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
@@ -18,6 +18,9 @@ usage() {
   --company NAME     назва організації латиницею (простір Hive), напр. acme               [обов'язково]
   --ip IP            адреса сервера, на якій ПК і адміни відкривають Hive                  [обов'язково]
   --port N           порт HTTPS на сервері (443)
+  --bind ADDR        на якій адресі цього сервера слухати (за замовчуванням --ip). Потрібно, коли --ip
+                     не належить самому серверу: Hive у контейнері Incus за проксі на адресі VPN хоста
+                     (--ip 10.8.0.2 --bind 0.0.0.0) або за NAT / балансувальником
   --dns NAME[,NAME]  імена сервера в DNS для сертифіката (крім hostname)
   --floor vX.Y.Z     версія правил, що вже стоїть на ПК (v1.0.9): перший реліз буде більшим
   --import FILE      архів простору з іншого Hive (Налаштування -> Експорт простору / hive ws export);
@@ -34,6 +37,7 @@ while [ $# -gt 0 ]; do
     --company) COMPANY="$2"; shift 2 ;;
     --ip) IP="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
+    --bind) BIND="$2"; shift 2 ;;
     --dns) DNS="$2"; shift 2 ;;
     --floor) FLOOR="$2"; shift 2 ;;
     --import) IMPORT="$2"; shift 2 ;;
@@ -106,9 +110,9 @@ say "1/9 Теки і адреса"
 if [ -z "$LOCAL" ]; then
   mkdir -p /srv/hive/logs "$ROOT/deploy/tls" "$ROOT/deploy/secrets"
   chown 10001:10001 /srv/hive/logs && chmod 0750 /srv/hive/logs
-  printf 'HIVE_BIND=%s\nHIVE_PORT=%s\n' "$IP" "$PORT" > "$ROOT/deploy/.env"
+  printf 'HIVE_BIND=%s\nHIVE_PORT=%s\n' "${BIND:-$IP}" "$PORT" > "$ROOT/deploy/.env"
   chmod 0644 "$ROOT/deploy/.env"
-  ok "Hive слухатиме https://$IP:$PORT (deploy/.env)"
+  ok "Hive слухатиме ${BIND:-$IP}:$PORT, адреса для ПК і адмінів — https://$IP:$PORT (deploy/.env)"
 fi
 
 # ------------------------------------------------------------------ 2. сертифікат
@@ -121,6 +125,8 @@ else
   ok "центр сертифікації вже є: $CA_DIR/hive-ca.crt"
 fi
 SAN="IP:$IP,IP:127.0.0.1,DNS:localhost,DNS:$(hostname -s)"
+# власна адреса сервера (--bind), якщо вона інша: перевірки на самому сервері звертаються до неї
+case "$BIND" in ""|0.0.0.0|"$IP"|127.0.0.1) ;; *) SAN="$SAN,IP:$BIND" ;; esac
 [ "$(hostname -f 2>/dev/null || hostname -s)" = "$(hostname -s)" ] || SAN="$SAN,DNS:$(hostname -f)"
 for d in ${DNS//,/ }; do SAN="$SAN,DNS:$d"; done
 openssl req -newkey rsa:3072 -nodes -subj "/CN=$IP" -keyout "$CA_DIR/server.key" -out "$CA_DIR/server.csr" 2>/dev/null
@@ -221,17 +227,22 @@ fi
 
 # ------------------------------------------------------------------ 8. запуск
 URL="https://$IP"; [ "$PORT" = 443 ] || URL="$URL:$PORT"
+# перевірки на самому сервері (запуск, hive-health.sh для Wazuh): за проксі / NAT адреса --ip звідси може бути
+# недоступна — тоді власна адреса (--bind) або 127.0.0.1 (обидві є в сертифікаті)
+CHECK="$IP"
+case "$BIND" in ""|"$IP") ;; 0.0.0.0) CHECK=127.0.0.1 ;; *) CHECK="$BIND" ;; esac
+CHECK_URL="https://$CHECK"; [ "$PORT" = 443 ] || CHECK_URL="$CHECK_URL:$PORT"
 if [ -z "$LOCAL" ]; then
   say "8/9 Запуск"
   docker compose -f "$COMPOSE" up -d >/dev/null
   for i in $(seq 1 30); do
-    if [ "$(curl -s --max-time 3 --cacert "$CA_DIR/hive-ca.crt" "$URL/healthz" 2>/dev/null)" = ok ]; then break; fi
+    if [ "$(curl -s --max-time 3 --cacert "$CA_DIR/hive-ca.crt" "$CHECK_URL/healthz" 2>/dev/null)" = ok ]; then break; fi
     sleep 2
   done
-  if [ "$(curl -s --max-time 3 --cacert "$CA_DIR/hive-ca.crt" "$URL/healthz" 2>/dev/null)" = ok ]; then
-    ok "Hive відповідає: $URL"
+  if [ "$(curl -s --max-time 3 --cacert "$CA_DIR/hive-ca.crt" "$CHECK_URL/healthz" 2>/dev/null)" = ok ]; then
+    ok "Hive відповідає: $CHECK_URL (для ПК і адмінів — $URL)"
   else
-    warn "Hive не відповідає на $URL/healthz — docker compose -f deploy/docker-compose.yml logs --tail 30 hive"
+    warn "Hive не відповідає на $CHECK_URL/healthz — docker compose -f deploy/docker-compose.yml logs --tail 30 hive"
   fi
 fi
 
@@ -239,7 +250,7 @@ fi
 say "9/9 Wazuh"
 if [ -z "$LOCAL" ]; then
   install -m 0755 "$ROOT/deploy/wazuh/hive-health.sh" /usr/local/bin/hive-health.sh &&
-    sed -i "s#https://127.0.0.1/healthz#$URL/healthz#; s#/etc/ssl/certs/ca-certificates.crt#$CA_DIR/hive-ca.crt#" /usr/local/bin/hive-health.sh &&
+    sed -i "s#https://127.0.0.1/healthz#$CHECK_URL/healthz#; s#/etc/ssl/certs/ca-certificates.crt#$CA_DIR/hive-ca.crt#" /usr/local/bin/hive-health.sh &&
     ok "перевірка /usr/local/bin/hive-health.sh: $(/usr/local/bin/hive-health.sh)" || warn "hive-health.sh не встановлено"
 fi
 OSSEC=/var/ossec/etc/ossec.conf

@@ -54,6 +54,28 @@ docker compose -f deploy/docker-compose.yml up -d
   справді ходить (api.github.com і github.com — якщо YARA-Forge / вендорні джерела / git; інакше — нічого).
 - **Час:** chrony на хості з внутрішнім NTP (контролер домену): TOTP, сесії, serial списків.
 
+### Контейнер Incus за VPN хоста
+
+Hive можна запустити в системному контейнері Incus, вкладаючи в нього Docker. Назовні його видно на адресі
+хоста у VPN, наприклад WireGuard, через проксі Incus. Власного тунелю чи peer-а VPN контейнеру не треба.
+
+```bash
+incus launch images:ubuntu/24.04 hive -c security.nesting=true \
+  -c security.syscalls.intercept.mknod=true -c security.syscalls.intercept.setxattr=true -c boot.autostart=true
+incus config device override hive eth0 ipv4.address=10.143.100.20      # статична адреса на мосту Incus
+incus config device add hive https proxy nat=true listen=tcp:10.8.0.2:443 connect=tcp:10.143.100.20:443
+# у контейнері: docker.io docker-compose-v2 git curl openssl; далі
+deploy/install.sh --company <org> --ip 10.8.0.2 --bind 0.0.0.0
+```
+
+Що де задається:
+- `--ip` — адреса, яку бачать ПК і адміни. Вона потрапляє в сертифікат і в налаштування ПК.
+- `--bind` — адреса, яку Hive слухає всередині контейнера.
+
+Вихідні з'єднання (агент Wazuh, GitHub, Pollen) йдуть через NAT мосту Incus. У VPN вони виходять з адресою
+хоста, тому VPN-сервер нічого нового дозволяти не мусить. Кожен наступний сервіс підключається так само:
+статична адреса на мосту і проксі `listen=tcp:<адреса VPN хоста>:<порт>`.
+
 ## 3. Налаштування
 
 Усе — у веб-інтерфейсі `https://<сервер>/`:
