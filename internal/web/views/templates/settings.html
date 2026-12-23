@@ -8,7 +8,7 @@
   <label><input type="checkbox" name="enabled" {{if $c.Auto.Enabled}}checked{{end}}> щоденний цикл: оновити джерела, зібрати, перевірити, опублікувати, якщо все зелене</label>
   <label>о котрій (час сервера, HH:MM) <input name="schedule" value="{{$c.Auto.Schedule}}" placeholder="03:00" size="6"></label>
   <label>стоп, якщо за цикл додалося або зникло більше правил, ніж <input name="max_rule_change" value="{{if $c.Auto.MaxRuleChange}}{{$c.Auto.MaxRuleChange}}{{end}}" placeholder="200" size="6"></label>
-  <label>чистий набір — тека на сервері (документи й exe / dll з чистої Windows) <input name="clean_set" value="{{$c.Auto.CleanSet}}" size="50" placeholder="/srv/hive/clean-set"></label>
+  <label>чистий набір — тека на сервері (документи й exe / dll з чистої Windows; порожньо — без перевірки хибних спрацювань) <input name="clean_set" value="{{$c.Auto.CleanSet}}" size="50" placeholder="/srv/hive/clean-set"></label>
   <label>git-репозиторій чистого набору (необов'язково; оновлюється в теку щоциклу) <input name="clean_set_repo" value="{{$c.Auto.CleanRepo}}" size="50"></label>
   <label>токен читання цього репозиторію <select name="clean_set_token"><option value="">— без токена —</option>{{range .Tokens}}<option {{if eq . $c.Auto.CleanToken}}selected{{end}}>{{.}}</option>{{end}}</select></label>
   {{if $p.Can.admin}}<button>Зберегти</button>{{end}}</form>

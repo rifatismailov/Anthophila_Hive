@@ -162,9 +162,9 @@ func CycleAcceptFrom(f Form) CycleAcceptRequest {
 	return CycleAcceptRequest{Version: raw(f, "v"), Confirm: text(f, "confirm")}
 }
 
-// Validate — версію надруковано.
+// Validate — версію друкувати не треба (кнопка — і є рішення); якщо надіслано — має збігатися.
 func (r CycleAcceptRequest) Validate() error {
-	if r.Confirm != r.Version {
+	if r.Version == "" || (r.Confirm != "" && r.Confirm != r.Version) {
 		return fmt.Errorf("type the version %s to accept it", r.Version)
 	}
 	return nil
@@ -185,8 +185,8 @@ func PublishFrom(f Form) PublishRequest {
 	return PublishRequest{Version: raw(f, "v"), Target: raw(f, "target"), Confirm: text(f, "confirm"), AckPublic: checked(f, "ack_public")}
 }
 
-// Confirmed — версію надруковано точно.
-func (r PublishRequest) Confirmed() bool { return r.Confirm == r.Version }
+// Confirmed — POST з форми підтвердження (версію друкувати не треба; якщо надіслано — має збігатися).
+func (r PublishRequest) Confirmed() bool { return r.Confirm == "" || r.Confirm == r.Version }
 
 // ApproveRequest — схвалення релізу рецензентом.
 type ApproveRequest struct{ Version, Note string }

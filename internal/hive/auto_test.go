@@ -1,6 +1,7 @@
 package hive
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,10 +123,10 @@ func TestCycle(t *testing.T) {
 	}
 	os.Remove(filepath.Join(w.Dir, "rules", "org", "sev.yar"))
 	a.commit(w, "rm sev", "tester")
-	// 6. без чистого набору — не публікується
+	// 6. без чистого набору — крок пропускається, реліз публікується
 	w.Cfg.Auto.CleanSet = ""
 	w.SaveConfig()
-	if c := a.RunCycle(w, "schedule"); c.Outcome != "stopped" || !strings.Contains(c.Reason, "clean set is not configured") {
+	if c := a.RunCycle(w, "schedule"); c.Outcome != "published" || !strings.Contains(fmt.Sprint(c.Steps), "clean set is not configured") {
 		t.Fatalf("no clean set: %+v", c)
 	}
 }

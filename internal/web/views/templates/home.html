@@ -47,7 +47,6 @@
 <form method="post" action="/cycle/accept" class="stack">{{template "hidden" $p}}<input type="hidden" name="v" value="{{.Version}}">
   <p>Прийняти <b>{{.Version}}</b> і опублікувати в усі цілі від свого імені (публічні цілі — теж, з даними організації, якщо вони є в редакції).
   <a href="/release?ws={{$c.Name}}&v={{.Version}}">Звіт збирання</a>.</p>
-  <label>Введіть версію <input name="confirm" required autocomplete="off" size="10" placeholder="{{.Version}}"></label>
   {{template "kdbx" $p}}
   <button class="primary">Прийняти й опублікувати</button></form>{{end}}
 {{with .Published}}<p class="flash">Опубліковано: {{join . ", "}}</p>{{end}}

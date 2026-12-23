@@ -248,10 +248,10 @@ func TestFlowThroughForms(t *testing.T) {
 		t.Fatalf("release page:\n%s", page)
 	}
 	_, body, _ = postForm(t, s, ts, "/publish", url.Values{"v": {"v1.0.1"}, "target": {"share"}, "confirm": {"v1.0.0"}})
-	if !strings.Contains(body, "Введіть версію") {
-		t.Fatal("wrong version typed, but no confirmation page")
+	if !strings.Contains(body, "Опублікувати") || strings.Contains(body, "Введіть версію") {
+		t.Fatal("wrong version sent, but no confirmation page (or it still asks to type the version)")
 	}
-	if code, body, _ = postForm(t, s, ts, "/publish", url.Values{"v": {"v1.0.1"}, "target": {"share"}, "confirm": {" v1.0.1 "}}); code != http.StatusSeeOther {
+	if code, body, _ = postForm(t, s, ts, "/publish", url.Values{"v": {"v1.0.1"}, "target": {"share"}}); code != http.StatusSeeOther {
 		t.Fatalf("publish %d %s", code, body)
 	}
 	if _, err := os.Stat(filepath.Join(d, "share", "rules-manifest.json")); err != nil {

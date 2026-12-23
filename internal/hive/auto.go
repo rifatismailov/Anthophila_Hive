@@ -254,22 +254,21 @@ func (a *App) cycle(w *workspace.WS, c *Cycle) {
 		c.Added = len(nw)
 		c.step("change", "ok", "first release: %d rules", len(nw))
 	}
-	// 6. чистий набір
-	if cerr != nil {
+	// 6. чистий набір (не задано — крок пропускається, публікація йде далі)
+	if cerr == errNoCleanSet {
+		c.step("clean", "skip", "the clean set is not configured (settings): no false-positive check")
+	} else if cerr != nil {
 		c.stop("clean", true, "%v", cerr)
 		return
-	}
-	regs, counts, err := a.cleanCompare(cleanDir, oldPkg, newPkg)
-	if err != nil {
+	} else if regs, counts, err := a.cleanCompare(cleanDir, oldPkg, newPkg); err != nil {
 		c.stop("clean", true, "%v", err)
 		return
-	}
-	c.Regressions, c.Clean = regs, counts
-	if len(regs) > 0 {
+	} else if c.Regressions, c.Clean = regs, counts; len(regs) > 0 {
 		c.stop("clean", true, "%d new HIGH / MEDIUM on clean files (%s)", len(regs), regSummary(regs))
 		return
+	} else {
+		c.step("clean", "ok", "no new HIGH / MEDIUM on %d clean files", sumCounts(counts))
 	}
-	c.step("clean", "ok", "no new HIGH / MEDIUM on %d clean files", sumCounts(counts))
 	// 7. публікація
 	if w.Cfg.FourEyes {
 		c.stop("publish", true, "four eyes: a person publishes %s", br.Version)
@@ -373,7 +372,9 @@ func (a *App) updateSources(w *workspace.WS, who string) ([]string, error) {
 				continue
 			}
 			if _, _, err := a.ForgeCheck(who); err != nil {
-				return out, fmt.Errorf("yara-forge: %w", err)
+				// GitHub API недоступний (403 — ліміт запитів без токена, мережа): лишається закріплений реліз
+				out = append(out, fmt.Sprintf("yara-forge: %v, kept %s", err, strings.TrimPrefix(s.Pin, "release:")))
+				continue
 			}
 			rels, _ := a.ForgeMirror().Releases()
 			old := strings.TrimPrefix(s.Pin, "release:")
@@ -445,12 +446,14 @@ func (a *App) updateSources(w *workspace.WS, who string) ([]string, error) {
 	return out, nil
 }
 
+var errNoCleanSet = fmt.Errorf("the clean set is not configured (settings)")
+
 // cleanSet — тека чистого набору (оновлена з репозиторію, якщо задано).
 func (a *App) cleanSet(w *workspace.WS) (string, error) {
 	ac := w.Cfg.Auto
 	if ac.CleanRepo == "" {
 		if ac.CleanSet == "" {
-			return "", fmt.Errorf("the clean set is not configured (settings): without it nothing is published automatically")
+			return "", errNoCleanSet
 		}
 		return ac.CleanSet, nil
 	}

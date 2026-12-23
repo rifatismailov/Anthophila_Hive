@@ -68,9 +68,7 @@ DocScanUpdater за наступної перевірки перевірить �
   <form method="post" action="/publish" class="row">{{template "hidden" $p}}<input type="hidden" name="v" value="{{.Rel.Version}}"><input type="hidden" name="target" value="{{.Confirm.ID}}">
     {{template "kdbx" $p}}
     {{if and .Plan .Plan.NeedsAck}}<label><input type="checkbox" name="ack_public" required> Розумію і погоджуюсь опублікувати дані організації публічно (запишеться в журнал)</label>{{end}}
-    <label>Введіть версію <b>{{.Rel.Version}}</b> <input name="confirm" required autocomplete="off" placeholder="напр. {{.Rel.Version}}" pattern="{{.Rel.Version}}" title="точно {{.Rel.Version}} — з літерою v"></label><button class="primary">Опублікувати</button></form>
-  <p class="hint">Підтвердження від випадкового натискання: надрукуйте версію точно так, як вона написана, разом з літерою <code>v</code> —
-  для цього релізу <code>{{.Rel.Version}}</code> (без <code>v</code> — не прийме). Інша версія — публікацію буде відхилено.</p>
+    <button class="primary">Опублікувати</button></form>
   {{else}}
   {{$v := .Rel.Version}}{{$ready := .Ready}}{{if not $ready}}<p class="warn">Спершу виконайте кроки з ✖ вище — тоді кнопки публікації стануть активні.</p>{{end}}
   {{range .Targets}}<form method="get" action="/publish" class="row"><input type="hidden" name="ws" value="{{$ws}}"><input type="hidden" name="v" value="{{$v}}"><input type="hidden" name="target" value="{{.ID}}"><button {{if not $ready}}disabled{{end}}>Опублікувати в {{.ID}} ({{.Kind}}){{if .Public}} — public{{end}}</button></form>
