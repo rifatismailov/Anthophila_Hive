@@ -112,6 +112,16 @@
   <button class="primary">Зберегти</button></form>
 <p class="hint">Один крок: ключ зберігається в сховищі, прив'язується (ціль — як її токен запису чи читання) і, якщо позначено,
 стає доступним розкладу. Більше нічого робити не треба.</p></section>
+<section class="card"><h2>Імпорт ключів з іншого Hive</h2>
+<form method="post" action="/keys/import" enctype="multipart/form-data" class="stack">{{template "hidden" $p}}
+  <label>Файл перенесення <input type="file" name="file" required></label>
+  <label>Пароль файлу <input type="password" name="file_password" required autocomplete="off"></label>
+  <label>Пароль сховища цього Hive <input type="password" name="keystore_password" required autocomplete="off"></label>
+  <button class="primary">Імпортувати в простір {{with $p.WS}}{{.Name}}{{end}}</button></form>
+<p class="hint">Файл створює <code>hive key export --ws &lt;простір&gt; --out &lt;файл&gt;</code> на старому сервері (там же —
+пароль файлу). Переносяться ключі підпису правил і списків (ПК, що їм довіряють, приймають релізи цього сервера без
+змін), токени і git-цілі (дзеркало, списки, редакції, реліз). Ключі цього сервера переходять у попередні; наявні токени
+й цілі з тими самими назвами не перезаписуються. Після імпорту файл видаліть.</p></section>
 <section class="card"><h2>Змінити пароль сховища</h2>
 <form method="post" action="/keys/rekey" class="stack">{{template "hidden" $p}}
   <label>Поточний <input type="password" name="keystore_password" required autocomplete="off"></label>

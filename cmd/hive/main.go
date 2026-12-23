@@ -81,6 +81,8 @@ func main() {
 var commands = map[string]func(c common, sub string, args []string) error{
 	"init ":             cmdInit,
 	"key new":           cmdKeyNew,
+	"key export":        cmdKeyExport,
+	"key import":        cmdKeyImport,
 	"source add":        cmdSourceAdd,
 	"source pin":        cmdSourcePin,
 	"import critical":   cmdImportCritical,

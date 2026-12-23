@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strings"
@@ -8,6 +10,7 @@ import (
 	"github.com/rifatismailov/Anthophila_Hive/internal/docscan/manifest"
 	"github.com/rifatismailov/Anthophila_Hive/internal/dto"
 	"github.com/rifatismailov/Anthophila_Hive/internal/hive"
+	"github.com/rifatismailov/Anthophila_Hive/internal/secrets"
 	"github.com/rifatismailov/Anthophila_Hive/internal/workspace"
 )
 
@@ -65,6 +68,66 @@ func cmdKeyNew(c common, sub string, args []string) error {
 		fmt.Printf("secret stored in %s\n", *ref)
 	}
 	return nil
+}
+
+// cmdKeyExport — зашифрований файл перенесення ключів, токенів і git-цілей простору на інший сервер Hive.
+func cmdKeyExport(c common, sub string, args []string) error {
+	out := c.fs.String("out", "", "the transfer file (created, 0600)")
+	c.fs.Parse(args)
+	if *out == "" {
+		return fmt.Errorf("--out: the transfer file")
+	}
+	a, w, err := open(c)
+	if err != nil {
+		return err
+	}
+	pw := make([]byte, 18)
+	rand.Read(pw)
+	pass := base64.RawURLEncoding.EncodeToString(pw)
+	data, b, err := a.ExportKeys(w, []byte(pass), hive.Who())
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(*out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	fmt.Printf("%s: %s\n", *out, b.Summary())
+	fmt.Printf("\nFILE PASSWORD (shown once, not stored): %s\n", pass)
+	fmt.Println("On the new Hive: Keys -> Import keys from another Hive (file + this password + the keystore passphrase),")
+	fmt.Println("or: hive key import --ws <workspace> --from <file>. Delete the file after the import.")
+	return nil
+}
+
+// cmdKeyImport — імпорт файлу перенесення (hive key export) у простір.
+func cmdKeyImport(c common, sub string, args []string) error {
+	from := c.fs.String("from", "", "the transfer file from hive key export")
+	c.fs.Parse(args)
+	data, err := os.ReadFile(*from)
+	if err != nil {
+		return err
+	}
+	a, w, err := open(c)
+	if err != nil {
+		return err
+	}
+	pass, err := readSecret("file password: ")
+	if err != nil {
+		return err
+	}
+	defer secrets.Wipe(pass)
+	report, err := a.ImportKeys(w, data, pass, hive.Who())
+	for _, l := range report {
+		fmt.Println(" ", l)
+	}
+	return err
 }
 
 func cmdTargetAdd(c common, sub string, args []string) error {

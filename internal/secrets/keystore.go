@@ -415,3 +415,24 @@ func (k Keystore) OpenAuto(name string) ([]byte, bool, error) {
 	}
 	return v, true, nil
 }
+
+// ---------------------------------------------------------------- перенесення між серверами
+
+// SealWith — значення, зашифроване паролем (scrypt + AES-GCM, як записи сховища), у вигляді JSON: файл перенесення
+// ключів на інший сервер Hive. Пароль файлу — окремий від паролів сховищ обох серверів.
+func SealWith(plain, pass []byte) ([]byte, error) {
+	s, err := seal(plain, pass)
+	if err != nil {
+		return nil, err
+	}
+	return json.MarshalIndent(s, "", "  ")
+}
+
+// OpenWith — розшифрувати SealWith (ErrWrongPassphrase — неправильний пароль або пошкоджений файл).
+func OpenWith(data, pass []byte) ([]byte, error) {
+	var s sealed
+	if err := json.Unmarshal(data, &s); err != nil || s.V != 1 {
+		return nil, fmt.Errorf("not a Hive key transfer file")
+	}
+	return s.open(pass)
+}

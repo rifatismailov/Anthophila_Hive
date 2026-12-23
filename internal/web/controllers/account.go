@@ -199,6 +199,25 @@ func (c *Controller) keysToken(w http.ResponseWriter, r *http.Request) {
 	c.back(w, r, "/keys", msg)
 }
 
+// keysImport — файл перенесення ключів з іншого Hive.
+func (c *Controller) keysImport(w http.ResponseWriter, r *http.Request) {
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		c.Fail(w, r, fmt.Errorf("choose the transfer file (hive key export)"))
+		return
+	}
+	defer f.Close()
+	report, err := c.svc.Keystore.Import(c.wsName(r), f, dto.KeysImportFrom(r), who(r))
+	if err != nil {
+		if len(report) > 0 {
+			err = fmt.Errorf("%w (done before the error: %s)", err, strings.Join(report, "; "))
+		}
+		c.Fail(w, r, err)
+		return
+	}
+	c.back(w, r, "/keys", "імпортовано: "+strings.Join(report, "; "))
+}
+
 func (c *Controller) keysRekey(w http.ResponseWriter, r *http.Request) {
 	if err := c.svc.Keystore.Rekey(dto.RekeyFrom(r), who(r)); err != nil {
 		c.Fail(w, r, err)

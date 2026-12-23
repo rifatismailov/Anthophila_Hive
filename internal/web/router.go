@@ -40,7 +40,7 @@ var postRole = map[string]auth.Role{
 	"/ws/create": auth.Admin, "/key/new": auth.Admin, "/target/add": auth.Admin, "/target/delete": auth.Admin, "/target/token": auth.Admin,
 	"/settings/floor": auth.Admin,
 	"/users/add":      auth.Admin, "/users/role": auth.Admin, "/users/disable": auth.Admin, "/users/password": auth.Admin,
-	"/keys/init": auth.Admin, "/keys/token": auth.Admin, "/keys/rekey": auth.Admin, "/keys/delete": auth.Admin,
+	"/keys/init": auth.Admin, "/keys/token": auth.Admin, "/keys/rekey": auth.Admin, "/keys/delete": auth.Admin, "/keys/import": auth.Admin,
 	"/profile/password": auth.Viewer, "/profile/totp": auth.Viewer, "/logout": auth.Viewer,
 }
 
@@ -55,7 +55,7 @@ const (
 )
 
 // uploads — дії з файлом (тіло й час читання більші).
-var uploads = map[string]int64{"/rules/test/add": fileBody, "/lists/add": fileBody, "/import/list": fileBody, "/ws/import": archBody}
+var uploads = map[string]int64{"/rules/test/add": fileBody, "/lists/add": fileBody, "/import/list": fileBody, "/ws/import": archBody, "/keys/import": fileBody}
 
 // downloads — сторінки, що віддають файли (повільний ПК або мережа — довше).
 var downloads = map[string]bool{"/release/download": true, "/forge/file": true}

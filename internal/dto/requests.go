@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -456,6 +457,20 @@ func (r RekeyRequest) Validate() error {
 
 // SecretRequest — дія над секретом сховища, підтверджена паролем сховища (дозволити розкладу, прибрати).
 type SecretRequest struct{ Name, Passphrase string }
+
+// KeysImportRequest — імпорт файлу перенесення ключів з іншого Hive (файл — окремо, з форми).
+type KeysImportRequest struct{ FilePassword string }
+
+func KeysImportFrom(f Form) KeysImportRequest {
+	return KeysImportRequest{FilePassword: raw(f, "file_password")}
+}
+
+func (r KeysImportRequest) Validate() error {
+	if strings.TrimSpace(r.FilePassword) == "" {
+		return errors.New("the password of the transfer file is needed (printed by hive key export)")
+	}
+	return nil
+}
 
 func SecretFrom(f Form) SecretRequest {
 	return SecretRequest{Name: raw(f, "name"), Passphrase: raw(f, "keystore_password")}

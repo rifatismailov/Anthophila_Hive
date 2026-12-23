@@ -75,7 +75,7 @@ func (c *Controller) Routes() map[string]http.HandlerFunc {
 		"/users/password": c.usersPassword,
 		"/profile":        c.profile, "/profile/password": c.profilePassword, "/profile/totp": c.profileTOTP,
 		"/keys": c.keys, "/keys/init": c.keysInit, "/keys/token": c.keysToken, "/keys/rekey": c.keysRekey, "/keys/delete": c.keysDelete,
-		"/keys/allow": c.keysAllow, "/keys/deny": c.keysDeny,
+		"/keys/allow": c.keysAllow, "/keys/import": c.keysImport, "/keys/deny": c.keysDeny,
 		"/logout": c.Logout, "/docs": c.docs,
 	}
 }

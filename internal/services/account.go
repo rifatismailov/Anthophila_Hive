@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"time"
 
@@ -199,3 +200,18 @@ func (s keystoreSvc) Allow(req dto.SecretRequest, who string) error {
 }
 
 func (s keystoreSvc) Deny(name, who string) error { return s.a.DenySecret(name, who) }
+
+func (s keystoreSvc) Import(ws string, file io.Reader, req dto.KeysImportRequest, who string) ([]string, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	w, err := s.ws(ws)
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(io.LimitReader(file, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	return s.a.ImportKeys(w, data, []byte(req.FilePassword), who)
+}

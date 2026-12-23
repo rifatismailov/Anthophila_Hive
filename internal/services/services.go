@@ -144,6 +144,8 @@ type Keystore interface {
 	Delete(req dto.SecretRequest, who string) error
 	Allow(req dto.SecretRequest, who string) error
 	Deny(name, who string) error
+	// Import — файл перенесення ключів з іншого Hive (hive key export) у простір; звіт для людини.
+	Import(ws string, file io.Reader, req dto.KeysImportRequest, who string) ([]string, error)
 }
 
 // Mirror — дзеркало для ПК: теки цілей за токеном читання і їхній стан.
