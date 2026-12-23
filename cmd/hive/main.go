@@ -68,7 +68,7 @@ func main() {
 	sub := ""
 	if (cmd == "ws" || cmd == "key" || cmd == "source" || cmd == "import" || cmd == "target" || cmd == "lists" || cmd == "vendor" || cmd == "user" || cmd == "keystore" || cmd == "forge" || cmd == "critical") && len(args) > 0 {
 		sub, args = args[0], args[1:]
-	} else if cmd == "dupes" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+	} else if (cmd == "dupes" || cmd == "cycle") && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		sub, args = args[0], args[1:]
 	}
 	if err := run(cmd, sub, args); err != nil {
