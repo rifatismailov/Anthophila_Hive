@@ -286,15 +286,9 @@ func (a *App) ImportKeys(w *workspace.WS, data, filePass []byte, who string) ([]
 		} else if e.Public != bk.Public {
 			return fmt.Errorf("%s key: hive:%s already holds another key", kind, name)
 		}
-		// ключ цього сервера дозволений розкладу (щоденний цикл підписує сам) — новий теж
-		wasAuto := false
-		if r, err := secrets.Parse(cur.Secret); err == nil && r.Kind == "hive" {
-			wasAuto = have[r.Name].Auto
-		}
-		if wasAuto {
-			if err := a.Keys.Allow(name, pass); err != nil {
-				return fmt.Errorf("%s key: allow for the schedule: %w", kind, err)
-			}
+		// ключ підпису одразу дозволено розкладу: цикл і «Зібрати» підписують без пароля сховища
+		if err := a.Keys.Allow(name, pass); err != nil {
+			return fmt.Errorf("%s key: allow for the schedule: %w", kind, err)
 		}
 		prev := prevKeys(*cur)
 		for _, p := range bk.Previous {
@@ -310,11 +304,7 @@ func (a *App) ImportKeys(w *workspace.WS, data, filePass []byte, who string) ([]
 		}
 		old := keyID(cur.Public)
 		*cur = workspace.Key{Public: bk.Public, Secret: "hive:" + name, Previous: keep}
-		msg := fmt.Sprintf("%s key %s is now current (hive:%s", kind, id, name)
-		if wasAuto {
-			msg += ", allowed for the schedule"
-		}
-		msg += ")"
+		msg := fmt.Sprintf("%s key %s is now current (hive:%s, allowed for the schedule)", kind, id, name)
 		if old != "?" {
 			msg += fmt.Sprintf("; the key of this server %s moved to the previous keys", old)
 		}

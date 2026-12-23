@@ -176,10 +176,17 @@ func (a *App) NewKey(w *workspace.WS, kind, ref, who string) (pub, seedOnce stri
 			return "", "", err
 		}
 		err = a.Keys.Put(r.Name, "ed25519-seed", pub, []byte(seed), pass, who, false)
+		if err == nil {
+			// ключ підпису одразу дозволено розкладу: цикл, «Зібрати» й публікація підписують без пароля сховища
+			// (копія зашифрована ключем сервера; відкликати — Ключі → «заборонити»)
+			err = a.Keys.Allow(r.Name, pass)
+		}
 		secrets.Wipe(pass)
 		if err != nil {
 			return "", "", err
 		}
+		seclog.Log(seclog.Event{Event: "keystore.auto_allowed", Severity: seclog.High, Outcome: "success", User: who, Target: ref,
+			Detail: "a new signing key, allowed for the schedule"})
 	default:
 		seedOnce = seed
 	}

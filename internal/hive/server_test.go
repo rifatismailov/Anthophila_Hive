@@ -34,8 +34,17 @@ func TestKeystoreAndFourEyes(t *testing.T) {
 	if err != nil || seedOnce != "" || pub == "" {
 		t.Fatalf("key: %v (seed shown: %v)", err, seedOnce != "")
 	}
-	if l := a.Keys.List(); len(l) != 1 || l[0].Public != pub {
-		t.Fatalf("keystore %+v", l)
+	if l := a.Keys.List(); len(l) != 1 || l[0].Public != pub || !l[0].Auto {
+		t.Fatalf("keystore (a new signing key is allowed for the schedule) %+v", l)
+	}
+	// дозволений ключ підписує без пароля; далі — шлях з паролем: дозвіл відкликано
+	a.Unlock = nil
+	if _, err := a.Build(w, "patch", false, "alice"); err != nil && strings.Contains(err.Error(), "passphrase") {
+		t.Fatalf("an allowed key asked for the passphrase: %v", err)
+	}
+	a.Unlock = func(string) ([]byte, error) { return append([]byte(nil), pass...), nil }
+	if err := a.DenySecret("pub-rules", "admin"); err != nil {
+		t.Fatal(err)
 	}
 	a.AddSource(w, workspace.Source{ID: "rules", URL: src.Dir, Ref: "main"}, "admin")
 	w.Cfg.Targets = []workspace.Target{{ID: "share", Kind: "folder", Path: filepath.Join(d, "share")},

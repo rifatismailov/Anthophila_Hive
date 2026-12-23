@@ -27,6 +27,9 @@ type System interface {
 	KeystoreInitialized() bool
 	// KeePassNeeded — ключі простору лежать у KeePassXC (у формах потрібне поле пароля бази).
 	KeePassNeeded(ws string) bool
+	// KeystoreNeeded — у формах простору потрібне поле пароля сховища: ключ підпису в сховищі Hive не дозволено
+	// розкладу (дозволений — підписує сам, без пароля).
+	KeystoreNeeded(ws string) bool
 	// WithPassphrases — паролі сховища Hive і бази KeePassXC з форми діють до виклику restore.
 	WithPassphrases(hivePass, kdbxPass string) (restore func())
 }

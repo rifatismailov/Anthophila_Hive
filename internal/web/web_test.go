@@ -410,6 +410,16 @@ func TestServerRolesTOTPKeystoreFourEyes(t *testing.T) {
 		return
 	}
 	// «чотири ока»: увімкнути, editor збирає, publisher публікує
+	// новий ключ дозволено розкладу: поля пароля сховища у формах немає; далі — шлях з паролем (дозвіл відкликано)
+	if home := get(t, ts, "/?ws=org"); strings.Contains(home, `name="keystore_password"`) {
+		t.Fatal("the passphrase field is shown although the signing key is allowed for the schedule")
+	}
+	if err := s.app.DenySecret("org-rules", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if home := get(t, ts, "/?ws=org"); !strings.Contains(home, `name="keystore_password"`) {
+		t.Fatal("no passphrase field for a key that needs it")
+	}
 	w, _ := s.app.WS("org")
 	w.Cfg.FourEyes = true
 	w.SaveConfig()

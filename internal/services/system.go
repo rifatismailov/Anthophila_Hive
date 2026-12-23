@@ -19,6 +19,19 @@ func (s systemSvc) Version() string           { return hive.Version }
 func (s systemSvc) ToolsConfigured() bool     { return s.a.Tools.Configured() }
 func (s systemSvc) KeystoreInitialized() bool { return s.a.Keys.Initialized() }
 
+func (s systemSvc) KeystoreNeeded(ws string) bool {
+	w, err := s.ws(ws)
+	if err != nil {
+		return true
+	}
+	for _, ref := range []string{w.Cfg.RulesKey.Secret, w.Cfg.ListsKey.Secret} {
+		if strings.HasPrefix(ref, "hive:") && !s.keyAuto(ref) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s systemSvc) KeePassNeeded(ws string) bool {
 	w, err := s.ws(ws)
 	if err != nil {

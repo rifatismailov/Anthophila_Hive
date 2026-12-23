@@ -167,7 +167,7 @@ func (c *Controller) render(w http.ResponseWriter, r *http.Request, name, title 
 	sys := c.svc.System
 	p := views.Page{Title: title, All: c.svc.Workspaces.Names(), Tools: sys.ToolsConfigured(), Data: data,
 		Flash: r.FormValue("flash"), Can: map[string]bool{}, Path: r.URL.Path, KeysOK: sys.KeystoreInitialized(), Now: time.Now(),
-		Version: sys.Version(), Keystore: true} // ключі й токени на сервері — у сховищі Hive
+		Version: sys.Version(), Keystore: true} // поле пароля сховища — лише якщо ключ підпису його потребує (нижче)
 	if ss := Sess(r); ss != nil {
 		u := ss.User
 		p.CSRF, p.User = ss.CSRF, &u
@@ -177,7 +177,7 @@ func (c *Controller) render(w http.ResponseWriter, r *http.Request, name, title 
 	}
 	ws := c.wsName(r)
 	if v, err := c.svc.Workspaces.View(ws); err == nil {
-		p.WS, p.KeePass = v, sys.KeePassNeeded(ws)
+		p.WS, p.KeePass, p.Keystore = v, sys.KeePassNeeded(ws), sys.KeystoreNeeded(ws)
 	}
 	if e, ok := data.(error); ok {
 		p.Error, p.Data = e.Error(), nil
