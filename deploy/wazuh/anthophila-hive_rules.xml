@@ -1,5 +1,6 @@
 <!--
   Anthophila Hive — правила алертів (Wazuh 4.x). Менеджер: /var/ossec/etc/rules/anthophila-hive_rules.xml.
+  Усі правила — у групах anthophila_hive і hive (rule.groups: hive), агент Hive — у групі агентів hive.
   ID 100500–100599 (діапазон власних правил). Рівні: 3 — для журналу, 5–7 — увага, 8–10 — розібратися, 12+ — негайно.
 
   Подія — один рядок JSON (NDJSON, файл security.json; агент: <log_format>json</log_format>):
@@ -8,7 +9,7 @@
   Той самий JSON приходить і через syslog (декодер anthophila-hive, anthophila-hive_decoders.xml).
   Перевірка: /var/ossec/bin/wazuh-logtest і вставити рядок із security.json (приклади — у кінці файлу).
 -->
-<group name="anthophila_hive,">
+<group name="anthophila_hive,hive,">
 
   <!-- база: усі події Hive — з файлу (json) і з syslog (anthophila-hive) -->
   <rule id="100500" level="0">

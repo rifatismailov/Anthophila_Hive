@@ -58,7 +58,7 @@ services:
       options: { max-size: "20m", max-file: "5" }
 
   # агент Wazuh поруч із Hive (лише з --profile wazuh): читає журнал безпеки з того самого тому, лише для читання.
-  # Що читати, йому передає менеджер — група anthophila-hive (deploy/wazuh/agent.conf, docs/DEPLOY.md розділ 8).
+  # Що читати, йому передає менеджер — група hive (deploy/wazuh/agent.conf, docs/DEPLOY.md розділ 8).
   wazuh-agent:
     image: wazuh/wazuh-agent:${WAZUH_VERSION:-4.12.0}
     profiles: [wazuh]
@@ -68,7 +68,7 @@ services:
       WAZUH_MANAGER: ${WAZUH_MANAGER:-} # обов'язково з --profile wazuh: адреса менеджера
       WAZUH_AGENT_NAME: ${WAZUH_AGENT_NAME:-anthophila-hive}
       WAZUH_REGISTRATION_SERVER: ${WAZUH_REGISTRATION_SERVER:-${WAZUH_MANAGER}}
-      WAZUH_AGENT_GROUP: ${WAZUH_AGENT_GROUP:-anthophila-hive}
+      WAZUH_AGENT_GROUP: ${WAZUH_AGENT_GROUP:-hive}
       # WAZUH_REGISTRATION_PASSWORD: пароль реєстрації, якщо менеджер його вимагає (краще — через secrets)
     volumes:
       - app_logs:/var/log/app:ro

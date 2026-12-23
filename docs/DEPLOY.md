@@ -198,12 +198,12 @@ Hive пише **журнал безпеки** у форматі NDJSON: одна
      - `WAZUH_MANAGER` — обов'язкова;
      - `WAZUH_AGENT_NAME` — за замовчуванням `anthophila-hive`;
      - `WAZUH_REGISTRATION_SERVER` — за замовчуванням дорівнює `WAZUH_MANAGER`;
-     - `WAZUH_AGENT_GROUP` — за замовчуванням `anthophila-hive`;
+     - `WAZUH_AGENT_GROUP` — за замовчуванням `hive`;
      - `WAZUH_VERSION` — версія образу, має збігатися з версією менеджера.
 
      Що читати, агент отримує від менеджера. На менеджері треба створити групу і покласти її налаштування:
-     `/var/ossec/bin/agent_groups -a -g anthophila-hive -q`, потім `deploy/wazuh/agent.conf` →
-     `/var/ossec/etc/shared/anthophila-hive/agent.conf`.
+     `/var/ossec/bin/agent_groups -a -g hive -q`, потім `deploy/wazuh/agent.conf` →
+     `/var/ossec/etc/shared/hive/agent.conf`.
      Можна й інакше: вставити блок `<localfile>` з `deploy/wazuh/ossec.conf` в `ossec.conf` агента.
      Перевірку «Hive не відповідає» (`hive-health.sh`) агент-контейнер не виконує: віддалені команди Wazuh
      за замовчуванням вимкнені. Для неї потрібен агент на хості або зовнішній моніторинг `/healthz`.
