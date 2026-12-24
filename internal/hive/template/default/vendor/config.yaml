@@ -129,6 +129,16 @@ info:
     reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'
   - rule: COD3NYM_Reactor_Indicators
     reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; dropping it lost the only detection of 2 real samples, so INFO keeps the indicator, commit 70bac72'
+  - rule: COD3NYM_SUSP_OBF_NET_Confuserex_Packer_Jan24
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; the same rules under the YARA-Forge 20261220 names'
+  - rule: COD3NYM_SUSP_OBF_NET_Reactor_Indicators_Jan24
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; the same rules under the YARA-Forge 20261220 names'
+  - rule: COD3NYM_SUSP_OBF_NET_Reactor_Native_Stub_Jan24
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; the same rules under the YARA-Forge 20261220 names'
+  - rule: COD3NYM_SUSP_OBF_NET_Eazfuscator_String_Encryption_Jan24
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; the same rules under the YARA-Forge 20261220 names'
+  - rule: COD3NYM_SUSP_OBF_NET_Eazfuscator_Virtualization_Jan24
+    reason: '.NET protector Eazfuscator.NET / ConfuserEx / .NET Reactor, not malware: HIGH + quarantine on genuine Chocolatey choco.exe / shimgen.exe, commit 24e5e2f; the same rules under the YARA-Forge 20261220 names'
   - rule: FlateDecode_wrong_version
     reason: 'PDF structure / metadata oddity, common in legitimate generator / scanner output'
   - rule: JBIG2_wrong_version
