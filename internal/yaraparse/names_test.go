@@ -50,7 +50,7 @@ func TestRuleNamesCyrillic(t *testing.T) {
 func TestRuleNamesFiles(t *testing.T) {
 	for f, n := range map[string]int{
 		"../checks/testdata/critical-example.yar":          27,
-		"../hive/template/default/base/docscan-policy.yar": 45,
+		"../hive/template/default/base/docscan-policy.yar": 47,
 	} {
 		b, err := os.ReadFile(f)
 		if err != nil {

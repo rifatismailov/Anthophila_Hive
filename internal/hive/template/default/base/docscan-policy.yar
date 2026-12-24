@@ -399,6 +399,31 @@ rule DS_ARCHIVE_ENCRYPTED
     docscan.is_archive == 1 and docscan.archive_encrypted > 0
 }
 
+// Entries not checked because of the limits (nesting deeper than 3 levels, the 128 MB budget, an entry over
+// 64 MB, more than 32 documents). A fact: what was checked still gives its own findings.
+rule DS_ARCHIVE_NOT_ALL_CHECKED
+{
+  meta:
+    severity = "INFO"
+    text     = "Архів перевірено не повністю: частина вмісту за межами лімітів (вкладення глибше 3 рівнів, обсяг, кількість документів)"
+    finding  = "ARCHIVE_NOT_ALL_CHECKED"
+  condition:
+    docscan.is_archive == 1 and docscan.archive_skipped > 0
+}
+
+// Entry names that leave the archive folder (.., an absolute path, a drive such as C:): unpacking may write
+// a file somewhere else.
+rule DS_ARCHIVE_PATH_TRAVERSAL
+{
+  meta:
+    severity = "MEDIUM"
+    text     = "Імена файлів в архіві виходять за його теку (.., абсолютний шлях, диск): розпакування може записати файл деінде"
+    finding  = "ARCHIVE_PATH_TRAVERSAL"
+    mitre    = "T1027"
+  condition:
+    docscan.is_archive == 1 and docscan.archive_path_traversal > 0
+}
+
 // ============================== encryption =================================
 // docscan.encrypted = a password-encrypted Office document: macros, links and objects inside
 // cannot be inspected. Excel opens a file encrypted with its default password ("VelvetSweatshop")
