@@ -12,7 +12,7 @@ DocScan-rules*.zip
 *.key
 .env
 
-# локальні налаштування Claude Code (дозволи, шляхи користувача)
+# локальні налаштування редактора
 .claude/
 deploy/secrets/
 deploy/tls/
