@@ -7,8 +7,8 @@
 
 ```sh
 git clone https://github.com/rifatismailov/Anthophila_Hive.git && cd Anthophila_Hive
-docker build -t anthophila-hive .                                 # DocScan yara за замовчуванням: v1.0.10 (= min_docscan шаблону)
-docker build --build-arg YARA_DOCSCAN_REF=v1.0.10 -t anthophila-hive .  # інша версія DocScan
+docker build -t anthophila-hive .                                 # DocScan yara за замовчуванням: v1.0.11 (= min_docscan шаблону)
+docker build --build-arg YARA_DOCSCAN_REF=v1.0.11 -t anthophila-hive .  # інша версія DocScan
 ```
 
 В образі: `hive`, DocScan `yara` / `yarac` для Linux (форк YARA 4.6 з модулем `docscan`, зібраний з

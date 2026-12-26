@@ -167,8 +167,8 @@ COD3NYM `*_Jan24`), тому в переліку лежать і старі, і 
 - Go 1.26+, git
 - **DocScan** `yara` / `yarac` (форк YARA 4.6 з модулем `docscan`). Політика шаблону з правилами
   `DS_ARCHIVE_NOT_ALL_CHECKED` / `DS_ARCHIVE_PATH_TRAVERSAL` потребує фактів `archive_skipped` /
-  `archive_path_traversal` — вони є лише в DocScan з гілки `feature/docscan-module`, у релізі ще ні. Наявні простори
-  це не зачіпає: у них своя копія `base/`. Звичайна yara не підходить: вона не скомпілює
+  `archive_path_traversal`, тобто DocScan v1.0.11 або новіший (`min_docscan` шаблону, на ній же збирається образ
+  Docker). Простори, створені раніше, мають свою копію `base/` і свій `min_docscan`. Звичайна yara не підходить: вона не скомпілює
   `docscan-policy.yar` і не має третього проходу. Hive перевіряє це при старті і відмовляється працювати зі
   звичайною yara.
 
