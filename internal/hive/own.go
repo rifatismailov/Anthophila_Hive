@@ -166,7 +166,12 @@ func (a *App) CheckOwnRule(w *workspace.WS, kind, name, text string) (*RuleCheck
 		return rc, nil
 	}
 	// чистий набір: правила цього файлу не дають HIGH / MEDIUM на чистому файлі
+	// (не налаштований — як у циклі: крок пропускається, правило зберігається з приміткою)
 	dir, err := a.cleanSet(w)
+	if err == errNoCleanSet {
+		rc.Notes = append(rc.Notes, "the clean set is not configured (settings): no false-positive check for this rule")
+		return rc, nil
+	}
 	if err != nil {
 		rc.Problems = append(rc.Problems, err.Error())
 		return rc, nil

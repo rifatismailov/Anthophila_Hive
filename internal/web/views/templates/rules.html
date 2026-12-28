@@ -5,7 +5,7 @@
 без severity, збіг — документ ≥ MEDIUM, інший файл — HIGH. <b>Політика</b> (<code>rules/policy/</code> → дописується в <code>docscan-policy.yar</code>):
 <code>import "docscan"</code>, ORG_…, severity / finding / text / disarm / mitre. <b>Критичні</b> (<code>critical/</code>, третій прохід, лише редакція full):
 нормалізований текст, тести match / no-match. Зберігається лише правило, що пройшло ту саму перевірку, що й цикл:
-контракт, компіляція з усім набором, чистий набір (жодного HIGH / MEDIUM), тести критичних.</p>
+контракт, компіляція з усім набором, чистий набір (жодного HIGH / MEDIUM; не налаштований — перевірку пропущено, як у циклі), тести критичних.</p>
 
 <div class="grid">
 {{range $k := .Kinds}}{{$ks := printf "%s" $k}}<section class="card"><h2>{{if eq $ks "detection"}}Виявлення{{else if eq $ks "policy"}}Політика{{else}}Критичні{{end}}</h2>

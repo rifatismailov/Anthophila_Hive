@@ -200,4 +200,14 @@ func TestSaveOwnRule(t *testing.T) {
 	if err := a.DeleteOwnRule(w, "detection", "info.yar", "tester"); err != nil {
 		t.Fatal(err)
 	}
+	// без чистого набору правило зберігається (як у циклі: перевірка пропускається, примітка)
+	w.Cfg.Auto.CleanSet = ""
+	w.SaveConfig()
+	rc, err = a.SaveOwnRule(w, "detection", "noclean.yar", "rule ORG_NoClean { strings: $a = \"clean-hit-marker\" condition: $a }\n", "tester")
+	if err != nil || !rc.OK() || !strings.Contains(strings.Join(rc.Notes, " "), "clean set is not configured") {
+		t.Fatalf("no clean set: %+v %v", rc, err)
+	}
+	if _, err := os.Stat(w.OwnPath("detection", "noclean.yar")); err != nil {
+		t.Fatal("rule not saved without a clean set")
+	}
 }
