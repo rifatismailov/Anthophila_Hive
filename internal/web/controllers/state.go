@@ -37,10 +37,21 @@ func cycleMsg(cv *dto.CycleView) string {
 	return m
 }
 
-// cycleRun — цикл зараз. Іде в цьому запиті: пароль сховища з форми (якщо ключ не дозволено розкладу) діє лише тут.
+// cycleRun — цикл зараз. Без пароля з форми цикл іде у фоні (довший за таймаут запиту), сторінка «Стан» оновлюється
+// сама, поки він іде. З паролем сховища / KeePassXC (ключ не дозволено розкладу) — у цьому запиті: пароль діє лише тут.
 func (c *Controller) cycleRun(w http.ResponseWriter, r *http.Request) {
 	ws, ok := c.postWS(w, r)
 	if !ok {
+		return
+	}
+	if r.FormValue("keystore_password") == "" && r.FormValue("kdbx_password") == "" {
+		if c.svc.Cycles.Start(ws, who(r)) {
+			c.back(w, r, "/", "цикл запущено: сторінка оновлюється сама, результат з'явиться нижче")
+		} else if c.svc.Cycles.Running(ws) {
+			c.back(w, r, "/", "цикл уже йде")
+		} else {
+			c.Fail(w, r, fmt.Errorf("no workspace %q", ws))
+		}
 		return
 	}
 	cv, err := c.svc.Cycles.Run(ws, who(r))

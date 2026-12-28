@@ -929,11 +929,18 @@ func TestRulesAutomationCycleWeb(t *testing.T) {
 		t.Fatal("rule not saved")
 	}
 	// цикл зараз (без чистого набору — стоп і очікування людини, або публікація, якщо нема чого чекати)
-	if code, body, _ := postForm(t, s, ts, "/cycle/run", url.Values{}); code != http.StatusSeeOther {
-		t.Fatalf("cycle %d %s", code, body)
+	// кнопка не чекає кінця циклу (він довший за таймаут запиту): одразу 303, цикл іде у фоні
+	if code, body, loc := postForm(t, s, ts, "/cycle/run", url.Values{}); code != http.StatusSeeOther || !strings.Contains(loc, "flash=") {
+		t.Fatalf("cycle %d %s %s", code, loc, body)
 	}
-	c := s.app.LastCycle("org")
-	if c == nil || len(c.Steps) == 0 {
+	var c *hive.Cycle
+	for i := 0; i < 600; i++ {
+		if c = s.app.LastCycle("org"); c != nil && !c.Finished.IsZero() && !s.svc.Cycles.Running("org") {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if c == nil || len(c.Steps) == 0 || c.Finished.IsZero() {
 		t.Fatal("no cycle state")
 	}
 	if home := get(t, ts, "/?ws=org"); !strings.Contains(home, "Останній цикл") {

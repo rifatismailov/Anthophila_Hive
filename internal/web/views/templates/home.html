@@ -10,6 +10,7 @@
     {{if $p.Can.publisher}}<form method="post" action="/cycle/run" class="row">{{template "hidden" $p}}
       {{if not .RulesAuto}}{{template "kdbx" $p}}{{end}}
       <button class="primary" {{if .Running}}disabled{{end}}>{{if .Running}}цикл іде…{{else}}▶ Запустити цикл зараз{{end}}</button></form>
+    {{if .Running}}<meta http-equiv="refresh" content="10"><p class="hint">Цикл іде у фоні; сторінка оновлюється кожні 10 с, результат з'явиться в «Останній цикл».</p>{{end}}
     {{if $p.Can.editor}}<details><summary><small>лише зібрати й перевірити (без публікації)</small></summary>
     <form method="post" action="/build" class="row">{{template "hidden" $p}}<select name="bump"><option value="patch">patch</option><option value="minor">minor</option><option value="major">major</option></select>
       {{template "kdbx" $p}}<button>Зібрати</button></form>
