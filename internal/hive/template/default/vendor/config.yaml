@@ -20,6 +20,9 @@ sources:
   - name: reversinglabs
     url: https://github.com/reversinglabs/reversinglabs-yara-rules.git
     pin: e0a0be54aa1e11ccfd6854e4f19e9476f328fd84
+  - name: inquest-vt
+    url: https://github.com/InQuest/yara-rules-vt.git
+    pin: 589bbefc22847193cac455858fa15e627d671918
   - name: yara-forge
     url: https://github.com/YARAHQ/yara-forge/releases/download/20261108/yara-forge-rules-core.zip
     pin: release:20261108
@@ -195,4 +198,6 @@ licenses:
   - - ditekshen
     - LICENSE.txt
   - - reversinglabs
+    - LICENSE
+  - - inquest-vt
     - LICENSE

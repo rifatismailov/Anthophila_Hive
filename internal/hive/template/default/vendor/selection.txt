@@ -1848,3 +1848,4 @@ general  reversinglabs  yara/virus/Win32.Virus.Elerad.yara
 general  reversinglabs  yara/virus/Win32.Virus.Greenp.yara
 general  reversinglabs  yara/virus/Win32.Virus.Mocket.yara
 general  reversinglabs  yara/virus/Win32.Virus.Negt.yara
+maldoc/inquest-vt  inquest-vt  Microsoft_OneNote_with_Suspicious_String.yar
